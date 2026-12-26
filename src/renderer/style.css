@@ -94,9 +94,9 @@ dialog .posts .go{flex:1;flex-direction:column;align-items:flex-start;gap:2px;he
 dialog h3{margin:0;font-size:13px}.licenses{flex:1;overflow-y:auto}.licenses summary{padding:6px 0}.licenses pre{margin:0 0 10px;padding:10px;font-size:11px;white-space:pre-wrap;background:var(--soft);user-select:text}
 
 /* 창이 좁으면 리본에서 다른 곳에도 있는 그룹부터 숨긴다: 모두 선택, 삽입(삽입 탭), 클립보드 */
-@media(max-width:1335px){.group.less1{display:none}}
-@media(max-width:1270px){.group.less2{display:none}}
-@media(max-width:1070px){.ribbon button.big{min-width:46px;padding:0 3px}.group{padding:0 2px}.ribbon .gallery button.style{min-width:62px;padding:0 5px}.ribbon .tools button.combo{width:116px}}
+@media(max-width:1360px){.group.less1{display:none}}
+@media(max-width:1295px){.group.less2{display:none}}
+@media(max-width:1095px){.ribbon .fonts button.toggle{width:28px}.ribbon .fonts select{width:86px}.ribbon .fonts select+select{width:54px}.ribbon button.big{min-width:46px;padding:0 3px}.group{padding:0 2px}.ribbon .gallery button.style{min-width:62px;padding:0 5px}.ribbon .tools button.combo{width:116px}}
 @media(max-width:1000px){.group.less3{display:none}}
 
 .tooltip{position:fixed;word-break:keep-all;inset:auto;margin:0;max-width:300px;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--pop);color:var(--text);box-shadow:0 4px 14px #0004;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
