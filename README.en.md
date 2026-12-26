@@ -75,7 +75,7 @@ The default model is Claude Sonnet 5.6; change it in AI settings. Costs shown ar
 
 - The API key gives access to member data as well as posts. The app encrypts it with your operating system's secure storage and keeps it only on this computer.
 - The app talks to the blog you connect and collects no usage data. It also asks GitHub whether there's a new version, which you can turn off in Options. Embeds in a post, such as videos, may load content from their own sites.
-- If you connect the AI, your questions, the chat, and the title and text you choose are sent to Anthropic. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. If a safety check declines a question, Anthropic may retry it with another Claude model. Chat history is kept only in the post folder on this computer.
+- If you connect the AI, your questions, the chat, your tone setting, and the title and text you choose (including link addresses and picture descriptions) are sent to Anthropic. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. If a safety check declines a question, Anthropic may retry it with another Claude model. Chat history is kept only in the post folder on this computer.
 
 ## Known limits
 

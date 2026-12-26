@@ -172,10 +172,83 @@ try {
     await question('다시 써줘', { text: '<draft>\n잘린 글', stop: 'max_tokens' })
     await ai().getByText('여기서 잘렸습니다').waitFor()
     assert.equal(await replace.count(), 0)
-    reply = { text: '나머지' }
+    reply = { text: '나머지\n</draft>\n덧붙인 말' }
+    await input().fill('쓰던 질문')
     await press('이어서 쓰기')
-    await ai().getByText('나머지').waitFor()
+    await ai().getByText('덧붙인 말').waitFor()
     await idle()
+    assert.equal(await input().inputValue(), '쓰던 질문') // 단추를 눌러도 쓰던 질문은 남는다
+    assert.ok(!(await ai().innerText()).includes('draft>'))
+    const was = await text()
+    await ai().getByRole('button', { name: '아래에 넣기' }).last().click()
+    assert.ok((await text()).includes('나머지') && !(await text()).match(/draft|덧붙인/))
+    await undo()
+    await page.waitForTimeout(200)
+    assert.equal(await text(), was)
+    await ai().getByRole('button', { name: '복사' }).last().click()
+    await ai().getByText('복사했습니다').waitFor()
+    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), '나머지')
+  })
+  await step('여러 문단, 제목, 목록을 바꾼다', async () => {
+    type N = { type: string; text?: string; tag?: string; children?: N[] }
+    const shape = async () => {
+      await page.waitForTimeout(100)
+      await saved()
+      const walk = (n: N): unknown => n.text ?? [n.type.replace('extended-', '') + (n.tag ?? ''), ...(n.children ?? []).map(walk)]
+      const p = JSON.parse(await readFile(join(folder, (await posts())[0]!, 'post.json'), 'utf8')) as { lexical: string }
+      return (JSON.parse(p.lexical) as { root: N }).root.children!.map(walk)
+    }
+    const first = await shape()
+    const all = async () => { await body().click(); await page.keyboard.press('ControlOrMeta+a'); await page.waitForTimeout(250) }
+    const swap = async (draft: string) => {
+      const before = await shape()
+      await all()
+      await question('바꿔', { text: `<draft>\n${draft}\n</draft>` })
+      await ai().getByRole('button', { name: '선택한 글 바꾸기' }).last().click()
+      const after = await shape()
+      await undo()
+      await page.waitForTimeout(150)
+      assert.deepEqual(await shape(), before)
+      await page.getByRole('button', { name: /^다시 실행/ }).click()
+      await page.waitForTimeout(150)
+      assert.deepEqual(await shape(), after)
+      return after
+    }
+    assert.deepEqual(await swap('가\n\n나'), [['paragraph', '가'], ['paragraph', '나']])
+    assert.deepEqual(await swap('## 제목\n\n본문'), [['headingh2', '제목'], ['paragraph', '본문']])
+    assert.deepEqual(await swap('## 새 제목\n\n새 본문'), [['headingh2', '새 제목'], ['paragraph', '새 본문']])
+    const list = [['listul', ['listitem', '하나'], ['listitem', '둘']]]
+    assert.deepEqual(await swap('- 하나\n- 둘'), list)
+    // 목록에서 한 항목만 고친다
+    await body().locator('li').nth(1).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+End')
+    await page.waitForTimeout(250)
+    await question('이 항목만', { text: '<draft>- **둘째**</draft>' })
+    assert.match(messages().at(-1)!.body!.messages.at(-1)!.content, /<selection>\n- 둘\n/)
+    await ai().getByRole('button', { name: '선택한 글 바꾸기' }).last().click()
+    assert.deepEqual(await shape(), [['listul', ['listitem', '하나'], ['listitem', '둘째']]])
+    await undo()
+    await page.waitForTimeout(150)
+    assert.deepEqual(await shape(), list)
+    // 두 문단의 가운데에서 가운데까지
+    await swap('앞문단\n\n뒷문단')
+    await body().locator('p').nth(0).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.waitForTimeout(250)
+    await question('이어지게', { text: '<draft>\n하나\n\n둘\n</draft>' })
+    await ai().getByRole('button', { name: '선택한 글 바꾸기' }).last().click()
+    assert.deepEqual(await shape(), [['paragraph', '앞하나'], ['paragraph', '둘문단']])
+    await undo()
+    await page.waitForTimeout(150)
+    assert.deepEqual(await swap('- 하나\n- 둘'), list)
+    assert.match(calls.filter((c) => c.body?.messages.at(-1)!.content.includes('새 본문')).at(-1)!.body!.messages.at(-1)!.content, /## 새 제목\n\n새 본문/)
+    assert.deepEqual(await swap('- 셋\n- 넷'), [['listul', ['listitem', '셋'], ['listitem', '넷']]])
+    assert.deepEqual(await swap('문단 하나'), [['paragraph', '문단 하나']])
+    await swap('첫 문단은 그대로 둔다.\n\n새 둘째 문단은 고친다.\n\n끝말')
+    assert.deepEqual(await shape(), first)
   })
   await step('선택한 부분의 앞뒤를 잘라 보내고, 가운데만 바꾼다', async () => {
     await body().locator('p').nth(0).click()
@@ -212,6 +285,9 @@ try {
     assert.equal(closed, n + 1) // 서버와의 연결도 끊는다
   })
   await step('제목과 글 정보를 제안받아 항목마다 적용한다', async () => {
+    await body().locator('p').last().click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('방금')
     reply = { text: JSON.stringify({ titles: ['바다의 첫날', '둘', '셋'], excerpt: '요약입니다', tags: ['여행', '바다'], metaTitle: '검색 제목', metaDescription: '검색 설명' }) }
     await press('제목·글 정보')
     await ai().getByRole('button', { name: '제목 적용' }).first().click()
@@ -219,6 +295,7 @@ try {
     await press('요약문 적용')
     await shot('7-글 정보')
     assert.ok(messages().at(-1)!.body!.output_config.format)
+    assert.match(messages().at(-1)!.body!.messages[0]!.content, /끝말방금/)
     assert.equal(await page.getByLabel('제목', { exact: true }).inputValue(), '바다의 첫날')
     await saved()
     const p = JSON.parse(await readFile(join(folder, (await posts())[0]!, 'post.json'), 'utf8')) as { excerpt: string; metaTitle: string; tags: { name: string }[] }

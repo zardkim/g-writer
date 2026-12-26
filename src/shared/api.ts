@@ -96,6 +96,8 @@ export type Api = {
   /** 모든 글의 대화 기록을 지운다 */
   aiForget(): Promise<void>
   aiSuggest(title: string, post: string, tags: string[]): Promise<Suggested>
+  /** 화면에는 클립보드 권한을 주지 않아 메인이 복사한다 */
+  copyText(text: string): Promise<void>
   /** 답에 있는 링크를 브라우저로 연다 */
   openLink(url: string): Promise<void>
   checkUpdate(): Promise<void>

@@ -6,7 +6,7 @@ import { toMarkdown, type SNode } from '../shared/markdown.ts'
 
 type Node = {
   getKey(): string; getType(): string; getTag?(): string; getListType?(): string; getTopLevelElement(): Node | null; getChildren?(): Node[]; getTextContent(): string; hasFormat?(f: Format): boolean
-  replace(n: Node, withChildren?: boolean): Node; insertAfter(n: Node): Node; append(...n: Node[]): Node; remove(): void; exportJSON(): SNode; isParentRequired?(): boolean
+  replace(n: Node, withChildren?: boolean): Node; insertAfter(n: Node): Node; append(...n: Node[]): Node; remove(): void; getNextSibling(): Node | null; selectEnd?(): unknown; exportJSON(): SNode; isParentRequired?(): boolean
 }
 type Point = { key: string; offset: number; type: 'text' | 'element'; getNode(): Node }
 type Selection = {
@@ -26,7 +26,7 @@ export type Format = 'bold' | 'italic' | 'underline' | 'strikethrough' | 'subscr
 export type Block = 'paragraph' | 'h2' | 'h3' | 'h4' | 'quote' | 'bullet' | 'number'
 export type Card = 'gallery' | 'horizontalrule' | 'codeblock' | 'bookmark' | 'video' | 'callout' | 'toggle' | 'html' | 'markdown' | 'file' | 'audio' | 'button' | 'embed'
 /** 질문할 때 선택했던 부분. cards는 글자가 아닌 카드가 섞였다는 뜻이다 */
-export type Picked = { sel: Selection; text: string; markdown: string; cards: boolean; last: string }
+export type Picked = { sel: Selection; text: string; markdown: string; cards: boolean; last: string; /** 문단이나 목록을 통째로 선택했으면 그 노드들 */ whole?: string[]; /** 목록의 일부만 선택했다 */ list: boolean }
 export type Look = { formats: Format[]; block: Block | '' }
 
 const FORMATS: Format[] = ['bold', 'italic', 'underline', 'strikethrough', 'subscript', 'superscript', 'highlight', 'code']
@@ -156,8 +156,14 @@ export class Ribbon {
       }
       const tops = new Map<string, Node>()
       for (const n of nodes) { const top = n.getTopLevelElement(); if (top) tops.set(top.getKey(), top) }
-      const markdown = toMarkdown([...tops.values()].map(copy).filter((x) => x !== undefined))
-      return { sel, text, markdown, cards, last: [...tops.keys()].at(-1)! }
+      const list = [...tops.values()].map((n) => ({ n, part: copy(n) }))
+      // 세 번 눌러 고르면 다음 문단의 맨 앞까지 선택된다. 글자가 들지 않은 앞뒤의 문단은 뺀다
+      while (list.length && !list.at(-1)!.part) list.pop()
+      while (list.length && !list[0]!.part) list.shift()
+      if (!list.length) return
+      const full = (n: Node): SNode => { const kids = n.getChildren?.(); return kids ? { ...n.exportJSON(), children: kids.map(full) } : n.exportJSON() }
+      const whole = list.every(({ n, part }) => !part || toMarkdown([part]) === toMarkdown([full(n)]))
+      return { sel, text, markdown: toMarkdown(list.map((x) => x.part).filter((x) => x !== undefined)), cards, list: !whole && list.some((x) => x.n.getType() === 'list'), last: list.at(-1)!.n.getKey(), ...(whole ? { whole: list.map((x) => x.n.getKey()) } : {}) }
     })
   }
   /** 질문한 뒤에 그 부분이 바뀌지 않았는지 */
@@ -173,18 +179,37 @@ export class Ribbon {
     if (children?.length) n.append(...children.map((c) => this.#make(c)))
     return n
   }
+  /** 글자만 넣으면 되는 답이면 그 글자. 목록의 한 항목은 한 항목짜리 목록으로 돌아온다 */
+  #inline(p: Picked, nodes: SNode[], block?: string): SNode[] | undefined {
+    const [only, more] = nodes
+    if (!only?.children || more) return
+    if (only.type === 'list') return p.list && only.children.length === 1 ? only.children[0]!.children : undefined
+    return only.type === 'paragraph' || only.type === block ? only.children : undefined
+  }
+  /** 이 답으로 바꿀 수 있는지. 목록의 여러 항목을 일부만 고른 것은 목록이 깨질 수 있어 바꾸지 않는다 */
+  fits(p: Picked, nodes: SNode[]): boolean {
+    return nodes.length > 0 && this.same(p) && (!p.list || (!p.markdown.includes('\n') && !!this.#inline(p, nodes)))
+  }
   /** 선택했던 부분을 새 글로 바꾼다. 한 번의 실행 취소로 돌아간다 */
   replace(p: Picked, nodes: SNode[]): boolean {
-    if (!nodes.length || !this.same(p)) return false
+    if (!this.fits(p, nodes)) return false
     const ed = this.#ed
     ed.update(() => {
+      const map = ed._pendingEditorState!._nodeMap
+      const old = p.whole?.map((k) => map.get(k)).filter((n) => n !== undefined)
+      if (old && old.length === p.whole!.length) {
+        // 통째로 선택한 문단은 새 문단으로 갈아 끼운다
+        let after = old.at(-1)!
+        for (const j of nodes) { after.insertAfter(this.#make(j)); after = after.getNextSibling()! }
+        after.selectEnd?.()
+        for (const n of old) n.remove()
+        return
+      }
       const sel = p.sel.clone()
       sel.dirty = true
       ed._pendingEditorState!._selection = sel
-      const [only] = nodes
       // 문단 하나로 바꿀 때는 글자만 넣어 앞뒤의 글과 이어지게 한다
-      const inline = nodes.length === 1 && only!.children && (only!.type === 'paragraph' || only!.type === sel.anchor.getNode().getTopLevelElement()?.getType() && only!.type !== 'list')
-      sel.insertNodes((inline ? only!.children! : nodes).map((n) => this.#make(n)))
+      sel.insertNodes((this.#inline(p, nodes, sel.anchor.getNode().getTopLevelElement()?.getType()) ?? nodes).map((n) => this.#make(n)))
     }, { tag: 'history-push', discrete: true })
     return true
   }

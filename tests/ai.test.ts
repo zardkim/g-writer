@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { Chats, type Setup } from '../src/main/ai.ts'
 import { AiError, Claude, parseSuggestion, price, type Request } from '../src/main/ai-claude.ts'
 import type { AiAsk, ChatView } from '../src/shared/ai.ts'
-import { fromMarkdown, postMarkdown, splitDraft, toMarkdown } from '../src/shared/markdown.ts'
+import { draftOpen, fromMarkdown, postMarkdown, splitDraft, toMarkdown } from '../src/shared/markdown.ts'
 
 const MD = `## 제목
 
@@ -39,6 +39,9 @@ test('답에서 글에 넣을 부분을 나눈다', () => {
   assert.deepEqual(splitDraft('설명\n<draft>\n글\n</draft>\n끝'), [{ draft: false, text: '설명' }, { draft: true, text: '글' }, { draft: false, text: '끝' }])
   assert.deepEqual(splitDraft('<draft>받는 중</dra'), [{ draft: true, text: '받는 중' }])
   assert.deepEqual(splitDraft('a <dr'), [{ draft: false, text: 'a' }])
+  assert.deepEqual(splitDraft('나머지\n</draft>\n설명', true), [{ draft: true, text: '나머지' }, { draft: false, text: '설명' }])
+  assert.deepEqual(splitDraft('나머지</draft> 설명'), [{ draft: false, text: '나머지 설명' }])
+  assert.deepEqual([draftOpen('<draft>a'), draftOpen('<draft>a</draft>'), draftOpen('a', true), draftOpen('a</draft>', true), draftOpen('a')], [true, false, true, false, false])
   assert.deepEqual(splitDraft('1 < 2 이고 3'), [{ draft: false, text: '1 < 2 이고 3' }])
 })
 test('금액을 계산하고 형식이 틀린 제안을 버린다', () => {

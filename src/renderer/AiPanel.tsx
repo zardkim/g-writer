@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } fro
 import { MODELS, type AiErrorKind, type AiProblem, type Answer, type ChatView, type Scope, type Suggestion } from '../shared/ai.ts'
 import type { Content, Settings, State, Tag } from '../shared/api.ts'
 import { m, t } from '../shared/i18n.ts'
-import { fromMarkdown, postMarkdown, splitDraft, type SNode } from '../shared/markdown.ts'
+import { draftOpen, fromMarkdown, postMarkdown, splitDraft, type SNode } from '../shared/markdown.ts'
 import { Icon } from './icons.tsx'
 import type { Picked, Ribbon } from './koenig.ts'
 import { Dialog, errorText } from './ui.tsx'
@@ -91,7 +91,7 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
   const busy = sending || chat?.live !== undefined
   const scope: Scope = chosen === 'selection' && !pick ? 'post' : chosen ?? (pick ? 'selection' : 'post')
   const turns = chat?.turns ?? []
-  const send = async (words: string, use: Scope = scope, retry = false) => {
+  const send = async (words: string, use: Scope = scope, retry = false, typed = false) => {
     if (busy || (!words.trim() && !retry)) return
     setSending(true)
     setProblem(undefined)
@@ -101,13 +101,16 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
     const at = turns.length
     try {
       await onSave() // 새 글도 먼저 저장해야 대화가 글과 함께 남는다
-      if (p && !retry) picks.current.set(at, p)
-      if (!retry) setText('')
+      if (!retry) {
+        if (p) picks.current.set(at, p)
+        else picks.current.delete(at)
+        if (typed) setText('')
+      }
       await window.gw.aiSend(postId, { text: words.trim(), scope: use, material: use === 'selection' ? p?.markdown ?? '' : use === 'post' ? postMarkdown(lexical()) : '', title: content.title, ...(retry ? { retry } : {}) })
       setChosen(undefined)
     } catch (e) {
       setProblem({ kind: 'other', text: errorText(e) })
-      if (!retry) setText((now) => now || words)
+      if (typed) setText((now) => now || words)
     } finally {
       setSending(false)
     }
@@ -117,6 +120,7 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
     setProblem(undefined)
     stick.current = true
     try {
+      await onSave() // 방금 친 글까지 보낸다
       const r = await window.gw.aiSuggest(content.title, postMarkdown(lexical()), allTags.map((x) => x.name))
       if ('error' in r) setProblem(r.error)
       else setSuggested(r)
@@ -126,8 +130,8 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
       setSuggesting(false)
     }
   }
-  const submit = (e: FormEvent) => { e.preventDefault(); void send(text) }
-  const copy = (s: string) => void navigator.clipboard.writeText(s).then(() => setDone(t('복사했습니다')), (e: unknown) => setProblem({ kind: 'other', text: errorText(e) }))
+  const submit = (e: FormEvent) => { e.preventDefault(); void send(text, scope, false, true) }
+  const copy = (s: string) => void window.gw.copyText(s).then(() => setDone(t('복사했습니다')), (e: unknown) => setProblem({ kind: 'other', text: errorText(e) }))
   const put = (s: string, p: Picked | undefined, over: boolean) => {
     if (!ribbon) return
     if (!over) ribbon.below(fromMarkdown(s), p)
@@ -135,15 +139,18 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
     setDone(over ? t('선택한 글을 바꿨습니다. 실행 취소로 되돌릴 수 있습니다') : t('글에 넣었습니다. 실행 취소로 되돌릴 수 있습니다'))
   }
   const uses = (s: string, p: Picked | undefined, over: boolean) => <div className="uses">
-    {over && p && ribbon?.same(p) && <button type="button" data-tip={t('선택한 글 바꾸기\n질문할 때 선택한 부분을 이 글로 바꿉니다. 실행 취소로 되돌릴 수 있습니다')} onClick={() => put(s, p, true)}>{t('선택한 글 바꾸기')}</button>}
+    {over && p && ribbon?.fits(p, fromMarkdown(s)) && <button type="button" data-tip={t('선택한 글 바꾸기\n질문할 때 선택한 부분을 이 글로 바꿉니다. 실행 취소로 되돌릴 수 있습니다')} onClick={() => put(s, p, true)}>{t('선택한 글 바꾸기')}</button>}
     <button type="button" disabled={!ribbon} data-tip={t('아래에 넣기\n선택했던 부분이나 커서가 있는 문단의 아래에 넣습니다')} onClick={() => put(s, p, false)}>{t('아래에 넣기')}</button>
     <button type="button" data-tip={t('복사\n이 글을 복사합니다')} onClick={() => copy(s)}>{t('복사')}</button>
   </div>
+  /** 잘린 초안을 잇는 답인지. 잇는 답은 여는 표시 없이 온다 */
+  const opened = (i: number): boolean => { const b = turns[i - 2]; return b?.role === 'assistant' && b.end === 'cut' && turns[i - 1]?.role === 'user' && draftOpen(b.text, opened(i - 2)) }
   const show = (a: Pick<Answer, 'text'> & Partial<Answer>, i: number, last: boolean) => {
-    const parts = splitDraft(a.text)
+    const open = opened(i)
+    const parts = splitDraft(a.text, open)
     const p = picks.current.get(i - 1)
     // 잘리거나 멈춘 초안으로 원래 글을 덮어쓰지 않게 한다
-    const whole = a.end === 'done' && a.text.split('<draft>').length === a.text.split('</draft>').length
+    const whole = !open && a.end === 'done' && a.text.split('<draft>').length === a.text.split('</draft>').length
     const drafts = parts.filter((x) => x.draft).length
     return <div key={i} className="answer" aria-label={t('AI의 답')}>
       {parts.map((x, k) => x.draft ? <div key={k} className="draft"><Markdown text={x.text} />{a.end && uses(x.text, p, whole && drafts === 1)}</div> : <Markdown key={k} text={x.text} />)}
@@ -186,7 +193,7 @@ export function AiPanel({ postId, hidden, content, allTags, state, ribbon, onSav
         {scope === 'selection' && pick && <p className="sub clip">“{pick.text.replace(/\s+/g, ' ').slice(0, 80)}”</p>}
         <div className="ask">
           <textarea ref={input} rows={3} aria-label={t('AI에 물어보기')} data-tip={t('AI에 물어보기\nEnter로 보내고 Shift+Enter로 줄을 바꿉니다')} placeholder={t('질문을 입력하세요')} value={text} maxLength={50_000} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text) } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text, scope, false, true) } }} />
           {busy
             ? <button type="button" className="square" aria-label={t('멈추기')} data-tip={t('멈추기\n여기까지 받은 답은 남습니다')} onClick={() => void window.gw.aiStop(postId)}><Icon name="stop" size={16} /></button>
             : <button className="square go" disabled={!text.trim() || !chat} aria-label={t('보내기')} data-tip={t('보내기\n질문과 고른 글을 Anthropic에 보냅니다')}><Icon name="send" size={16} /></button>}
@@ -253,7 +260,7 @@ export function AiDialog({ state, onState, onSet, onClose }: { state: State; onS
         <footer><button type="button" className="primary" data-tip={t('닫기\n바꾼 설정은 이미 저장됐습니다')} onClick={() => { saveTone(); onClose() }}>{t('닫기')}</button></footer>
       </> : <form onSubmit={(e) => void submit(e)}>
         <div className="terms">
-          <p><b>{t('Anthropic(Claude)에 보내는 것')}</b><br />{t('질문, 대화 내용, 고른 글의 제목과 글자. 글 정보를 제안받을 때는 글 전체와 블로그의 태그 이름')}</p>
+          <p><b>{t('Anthropic(Claude)에 보내는 것')}</b><br />{t('질문, 대화 내용, 말투 설정, 고른 글의 제목과 글자(링크 주소와 사진 설명 포함). 글 정보를 제안받을 때는 글 전체와 블로그의 태그 이름')}</p>
           <p><b>{t('보내지 않는 것')}</b><br />{t('블로그의 API 키, 회원 정보, 사진과 파일, 다른 글')}</p>
           <p>{t('안전 검사에서 거절된 질문은 Anthropic이 다른 Claude 모델로 다시 시도할 수 있습니다. 보낸 내용의 보관 기간은 Anthropic의 정책을 따릅니다.')} <button type="button" className="link" data-tip={t('보관 정책 보기\nAnthropic의 안내를 브라우저로 엽니다')} onClick={() => run(window.gw.openOutside('aiPolicy'))}>{t('보관 정책 보기')}</button></p>
         </div>

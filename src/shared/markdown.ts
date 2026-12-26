@@ -99,8 +99,13 @@ export function toMarkdown(nodes: SNode[]): string {
 }
 export const postMarkdown = (lexical: string): string => toMarkdown((JSON.parse(lexical) as { root: SNode }).root.children ?? [])
 
-/** 답에서 글에 넣을 부분(<draft>)과 설명을 나눈다. 아직 받는 중이면 닫히지 않은 것도 나눈다 */
-export function splitDraft(text: string): { draft: boolean; text: string }[] {
-  const s = text.replace(/<\/?[draft]{0,5}$/, '')
-  return s.split(/(<draft>[\s\S]*?(?:<\/draft>|$))/).filter((x) => x.trim()).map((x) => (x.startsWith('<draft>') ? { draft: true, text: x.replace(/^<draft>|<\/draft>$/g, '').trim() } : { draft: false, text: x.trim() })).filter((x) => x.text)
+/** 답에서 글에 넣을 부분(<draft>)과 설명을 나눈다. 아직 받는 중이면 닫히지 않은 것도 나눈다. open: 앞의 답이 초안 중간에서 잘렸고 이 답이 그것을 잇는다 */
+export function splitDraft(text: string, open = false): { draft: boolean; text: string }[] {
+  const s = (open && !/^\s*<draft>/.test(text) ? '<draft>' : '') + text.replace(/<\/?[draft]{0,5}$/, '')
+  return s.split(/(<draft>[\s\S]*?(?:<\/draft>|$))/).filter((x) => x.trim()).map((x) => (x.startsWith('<draft>') ? { draft: true, text: x.replace(/^<draft>|<\/draft>$/g, '').trim() } : { draft: false, text: x.replaceAll('</draft>', '').trim() })).filter((x) => x.text)
+}
+/** 답이 초안 중간에서 끝났는지 */
+export const draftOpen = (text: string, open = false): boolean => {
+  const last = Math.max(text.lastIndexOf('<draft>'), open ? 0 : -1)
+  return last >= 0 && !text.includes('</draft>', last)
 }

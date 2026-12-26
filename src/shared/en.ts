@@ -477,7 +477,7 @@ export const EN: Record<string, string> = {
   "기록 지우기": "Delete history",
   "기록 지우기\n한 번 더 눌러야 모든 글의 대화 기록을 지웁니다": "Delete history\nClick once more to delete the chat history of every post",
   "Anthropic(Claude)에 보내는 것": "Sent to Anthropic (Claude)",
-  "질문, 대화 내용, 고른 글의 제목과 글자. 글 정보를 제안받을 때는 글 전체와 블로그의 태그 이름": "Your questions, the chat, and the title and text you choose. For suggested details, the whole post and your blog's tag names",
+  "질문, 대화 내용, 말투 설정, 고른 글의 제목과 글자(링크 주소와 사진 설명 포함). 글 정보를 제안받을 때는 글 전체와 블로그의 태그 이름": "Your questions, the chat, your tone setting, and the title and text you choose, including link addresses and picture descriptions. For suggested details, the whole post and your blog's tag names",
   "보내지 않는 것": "Never sent",
   "블로그의 API 키, 회원 정보, 사진과 파일, 다른 글": "Your blog's API key, member data, pictures and files, other posts",
   "안전 검사에서 거절된 질문은 Anthropic이 다른 Claude 모델로 다시 시도할 수 있습니다. 보낸 내용의 보관 기간은 Anthropic의 정책을 따릅니다.": "If a safety check declines a question, Anthropic may retry it with another Claude model. Anthropic's policy sets how long it keeps what you send.",

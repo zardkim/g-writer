@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, session, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, session, shell, type MenuItemConstructorOptions } from 'electron'
 import { MEDIA, type Added, type Api, type Command, type EditCommand, type License, type Outside, type PostView, type SendMode, type Settings, type State } from '../shared/api.ts'
 import { getLang, pickLang, setLang, t } from '../shared/i18n.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
@@ -381,6 +381,7 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     for (const p of await posts.all()) await chats.clear(p.id)
   },
   aiSuggest: (title, post, tags) => chats.suggest(text(title, 2000), text(post, 5_000_000), (Array.isArray(tags) ? tags : []).slice(0, 300).map((x) => text(x, 200)), AbortSignal.timeout(180_000)),
+  async copyText(s) { clipboard.writeText(text(s, 5_000_000)) },
   async openLink(url) {
     if (!safeUrl(text(url, 4000))) throw new Error(t('열 수 없는 주소입니다'))
     await shell.openExternal(text(url, 4000))
