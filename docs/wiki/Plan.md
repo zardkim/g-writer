@@ -303,7 +303,7 @@ Windows Live Writer는 Open Live Writer라는 오픈소스(MIT)로 이어졌다.
 | OS | 파일 |
 |---|---|
 | Windows 10/11 x64 | 설치 파일(exe), 무설치(zip) |
-| macOS Intel, Apple Silicon | dmg, zip |
+| macOS Intel | dmg, zip (Apple Silicon용은 0.6.1까지) |
 
 - GitHub Actions에서 시험하고 만든 같은 파일을 GitHub와 Gitea에 릴리스한다. 방법은 [릴리스](Release)에 있다.
 - 파일을 내려받는 웹 페이지를 Harbor의 `gwriter/g-writer` 이미지로 올리고 최근 3개만 남긴다.

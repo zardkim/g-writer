@@ -21,7 +21,7 @@ A Windows and Mac app for writing and publishing to your Ghost blog. Write as yo
 
 ## Requirements
 
-- Windows 10/11 (x64) or macOS (Apple Silicon, Intel)
+- Windows 10/11 (x64) or macOS (Intel)
 - A Ghost blog and an administrator account. Tested with Ghost 6.85.
 
 ## Install
@@ -31,8 +31,9 @@ Download from [Gitea releases](https://gitea.nurilab.pe.kr/nuricom/g-writer/rele
 | Computer | File |
 |---|---|
 | Windows | `x64.exe` (or `x64.zip` to run without installing) |
-| Mac, Apple Silicon | `mac-arm64.dmg` |
 | Mac, Intel | `mac-x64.dmg` |
+
+Files for Apple Silicon Macs stop at 0.6.1. Later versions need the Intel file running under Rosetta, which we haven't tested.
 
 The app isn't signed with a paid certificate, so you'll see a warning the first time.
 
@@ -50,6 +51,7 @@ The app isn't signed with a paid certificate, so you'll see a warning the first 
 When a new version is out, an **Update** button appears at the top right. Choose it to download and install the new version and restart the app. Your post is saved first. In **File → Options** you can check for updates yourself or turn off automatic checks.
 
 - Versions up to 0.2.2 don't have this, so install the new version yourself once.
+- The Apple Silicon app (0.6.1 and earlier) won't get new versions. Even if it says it's up to date, you need to install the Intel version yourself from 0.6.2 on.
 - If the app can't replace itself, for example when you use `x64.zip` or keep the Mac app where it can't be changed, the button opens the download page.
 
 ## Connect your blog

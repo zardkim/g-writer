@@ -8,7 +8,7 @@ API=http://localhost:8419/api/v1/repos/nuricom/g-writer # 큰 파일은 프록�
 VERSION="$(node -p 'require("./package.json").version')"
 TAG="v$VERSION"
 NAMES=()
-for n in x64.exe x64.zip mac-arm64.dmg mac-x64.dmg mac-arm64.zip mac-x64.zip; do NAMES+=("g-writer-$VERSION-$n"); done
+for n in x64.exe x64.zip mac-x64.dmg mac-x64.zip; do NAMES+=("g-writer-$VERSION-$n"); done
 # 토큰이 프로세스 목록에 보이지 않도록 파일로 넘긴다
 api() { curl -sS --fail-with-body -H @<(echo "Authorization: token $(cat ~/.gitea-token)") "$@"; }
 die() { echo "$*" >&2; exit 1; }

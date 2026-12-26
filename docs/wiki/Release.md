@@ -1,6 +1,6 @@
 # 릴리스
 
-Gitea와 GitHub에 같은 파일 6개와 서명한 해시 목록을 올리고, 내려받기 페이지 이미지를 Harbor에 올립니다.
+Gitea와 GitHub에 같은 파일 4개와 서명한 해시 목록을 올리고, 내려받기 페이지 이미지를 Harbor에 올립니다.
 
 1. `package.json`의 버전을 올립니다. `npm version <버전> --no-git-tag-version`을 쓰면 `package-lock.json`도 함께 바뀝니다.
 2. `CHANGELOG.md`에 `## <버전>`과 바뀐 점을 적습니다. 이 내용이 릴리스 설명이 됩니다.
@@ -17,7 +17,7 @@ scripts/release.sh
 | 순서 | 내용 |
 |---|---|
 | 1 | 소스를 Gitea와 GitHub의 `main`에 올립니다 |
-| 2 | GitHub Actions가 Windows, Apple Silicon Mac, Intel Mac에서 시험하고 파일을 만든 뒤, 설치와 업데이트 교체까지 확인합니다. 모두 통과하면 GitHub에 공개하지 않은 초안을 만듭니다 |
+| 2 | GitHub Actions가 Windows와 Intel Mac에서 시험하고 파일을 만든 뒤, 설치와 업데이트 교체까지 확인합니다. 모두 통과하면 GitHub에 공개하지 않은 초안을 만듭니다 |
 | 3 | 초안의 파일을 받아 SHA-256을 확인하고, 이 서버의 키로 `SHA256SUMS.txt`에 서명한 뒤 공개합니다 |
 | 4 | 같은 파일을 Gitea에 릴리스합니다 |
 | 5 | 같은 파일로 내려받기 페이지를 만들어 Harbor에 올리고, 최근 이미지 3개만 남깁니다 |
@@ -35,10 +35,11 @@ gh workflow run release.yml -R zardkim/g-writer --ref main -f publish=false
 | 파일 | 대상 |
 |---|---|
 | `g-writer-<버전>-x64.exe`, `-x64.zip` | Windows |
-| `g-writer-<버전>-mac-arm64.dmg`, `.zip` | Apple Silicon Mac |
 | `g-writer-<버전>-mac-x64.dmg`, `.zip` | Intel Mac |
 
 | `SHA256SUMS.txt` | 위 파일의 SHA-256. 마지막 줄이 업데이트 서명입니다. `sha256sum -c SHA256SUMS.txt`로 확인할 수 있습니다 |
+
+Apple Silicon용(`mac-arm64`)은 GitHub의 실행기를 받기 어려워 0.6.2부터 만들지 않습니다. 다시 만들려면 `release.yml`의 matrix와 파일 목록, `release.sh`의 `NAMES`, `site.ts`의 `LABEL`에 넣습니다. 앱의 업데이트 코드는 그대로 두어, 파일을 다시 올리면 0.6.1 이하의 Apple Silicon용 앱도 업데이트를 받습니다.
 
 유료 인증서가 없습니다. Mac 앱은 임시(ad-hoc) 서명만 합니다.
 
