@@ -84,7 +84,7 @@ dialog.wide{width:680px;height:78vh}dialog[open]{display:flex;flex-direction:col
 dialog header{display:flex;align-items:center;justify-content:space-between;padding-top:14px}dialog h2{margin:0;font-size:17px}dialog p{margin:0;line-height:1.6}
 dialog form{display:grid;gap:14px}dialog footer{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 dialog details ol{margin:8px 0 0;padding-left:20px;line-height:1.8}dialog .error{color:var(--danger);user-select:text}dialog .warn{padding:8px 12px;border-left:4px solid var(--danger);background:var(--soft)}
-.now{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r)}.now button{grid-area:1/2/3/3}
+.now{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;overflow-wrap:anywhere;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r)}.now button{grid-area:1/2/3/3}
 dialog dl{display:grid;grid-template-columns:72px 1fr;gap:8px 12px;margin:0}dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}
 .bar{display:flex;gap:10px}.seg{display:flex;flex:none;gap:2px;padding:2px;border-radius:var(--r);background:var(--seg)}.seg button{height:28px!important;border:0!important;background:none!important}.seg button[aria-pressed=true]{background:var(--segOn)!important}
 .posts{flex:1;margin:0;padding:0;overflow-y:auto;list-style:none}.posts:empty{display:none}.posts li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}

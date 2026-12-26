@@ -14,7 +14,7 @@ import { plainLexical } from '../../src/shared/api.ts'
 const { GHOST_URL: url = '', GHOST_KEY: key = '', SHOTS: shots = '' } = process.env
 const ghost = url ? new GhostClient(url, key, fetch) : undefined as never // 주소가 없으면 연결 전까지만 시험한다
 const work = await mkdtemp(join(tmpdir(), 'g-writer-e2e-'))
-const folder = join(work, 'posts')
+const folder = join(work, `long-folder-name-${'x'.repeat(50)}`, 'posts') // 긴 경로가 창을 밀어내지 않는지도 본다
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const picture = join(work, '화면 캡처.png')
 await writeFile(picture, PNG)
@@ -150,6 +150,7 @@ try {
     await see(page.getByRole('menuitem', { name: '옵션', exact: true }), '언어, 화면', 't-메뉴')
     await page.keyboard.press('Escape')
     await menu('옵션')
+    assert.ok(await page.locator('dialog[open]').evaluate((e) => e.scrollWidth <= e.clientWidth), '옵션 창이 옆으로 넘친다')
     await see(button('폴더 열기'), '글이 저장되는 폴더', 't-대화상자') // 대화상자보다 위에 보인다
     assert.ok(await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right <= innerWidth && b.bottom <= innerHeight }))
     await page.keyboard.press('Escape')
