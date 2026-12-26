@@ -234,6 +234,8 @@ export class Ribbon {
   files(files: File[]): void {
     if (this.#ready()) this.#api.insertFiles(files)
   }
+  /** 글꼴을 고른 뒤에 쓰던 자리로 돌아간다 */
+  back(): void { this.#ed.focus() }
   focus(position: 'top' | 'bottom' = 'top'): void { this.#api.focusEditor({ position }) }
   length(): number {
     return this.#ed.getEditorState().read(() => this.#ed.getEditorState()._nodeMap.get('root')?.getTextContent().replace(/\s/g, '').length ?? 0)

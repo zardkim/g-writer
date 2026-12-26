@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ChatView } from '../shared/ai.ts'
 import type { Api, Bridge, Command, UpdateView } from '../shared/api.ts'
 
-const NAMES = ['state', 'setSettings', 'connect', 'disconnect', 'ping', 'posts', 'newPost', 'openPost', 'savePost', 'trashPost', 'remotePosts', 'openRemote', 'pullPost', 'sendPost', 'tags', 'oembed', 'openOutside', 'openKeys', 'licenses', 'aiConnect', 'aiCancel', 'aiDisconnect', 'aiModels', 'aiChat', 'aiSend', 'aiStop', 'aiClear', 'aiForget', 'aiSuggest', 'openLink', 'copyText', 'checkUpdate', 'runUpdate', 'edit', 'quit', 'flushed'] as const satisfies (keyof Api)[]
+const NAMES = ['state', 'setSettings', 'connect', 'disconnect', 'ping', 'posts', 'newPost', 'openPost', 'savePost', 'trashPost', 'remotePosts', 'openRemote', 'pullPost', 'sendPost', 'tags', 'oembed', 'openOutside', 'openKeys', 'licenses', 'aiConnect', 'aiCancel', 'aiDisconnect', 'aiModels', 'aiChat', 'aiSend', 'aiStop', 'aiClear', 'aiForget', 'aiSuggest', 'openLink', 'copyText', 'checkUpdate', 'runUpdate', 'edit', 'menuState', 'quit', 'flushed'] as const satisfies (keyof Api)[]
 // 새 기능을 Api에 넣고 여기에 빠뜨리면 컴파일하지 않는다
 const everything: Exclude<keyof Api, (typeof NAMES)[number]> extends never ? true : never = true
 void everything

@@ -37,13 +37,18 @@ const errors: string[] = []
 let app: ElectronApplication
 let page: Page
 async function launch(profile = 'profile'): Promise<void> {
-  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, profile)}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
+  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, profile)}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_MENU: '1', G_WRITER_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
   page = await app.firstWindow()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.route('https://fonts.bunny.net/**', (r) => { fonts.push(r.request().url()); return r.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }) })
   await body().waitFor()
 }
+const fonts: string[] = []
+/** 맥의 메뉴 막대에서 고른다 */
+const bar = (id: string) => app.evaluate(({ Menu }, id) => { const i = Menu.getApplicationMenu()!.getMenuItemById(id)!; if (!i.enabled) throw new Error(`꺼진 메뉴: ${id}`); i.click() }, id)
+const barState = (...ids: string[]) => app.evaluate(({ Menu }, ids) => ids.map((id) => { const i = Menu.getApplicationMenu()!.getMenuItemById(id)!; return [i.enabled, i.checked] }), ids)
 const body = () => page.locator('.paper [contenteditable=true]').first()
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
@@ -75,7 +80,7 @@ const tips = async (where: string) => assert.deepEqual(await page.evaluate(() =>
 const shot = async (n: string) => { if (n !== '실패') await tips(n); if (shots) await page.screenshot({ path: join(shots, `${n}.png`) }) }
 const saved = () => page.locator('.status').getByText('저장됨', { exact: true }).waitFor()
 type N = { type: string; tag?: string; text?: string; format?: number; src?: string; children?: N[]; [k: string]: unknown }
-const disk = async () => { const d = (await readdir(folder)).sort(); return Promise.all(d.map(async (n) => JSON.parse(await readFile(join(folder, n, 'post.json'), 'utf8')) as { title: string; lexical: string; remote?: { id: string }; tags: { name: string }[] })) }
+const disk = async () => { const d = (await readdir(folder)).sort(); return Promise.all(d.map(async (n) => JSON.parse(await readFile(join(folder, n, 'post.json'), 'utf8')) as { title: string; lexical: string; font: string; size: number; remote?: { id: string }; tags: { name: string }[] })) }
 const nodes = async (title: string) => { await saved(); return (JSON.parse((await disk()).find((p) => p.title === title)!.lexical) as { root: N }).root.children! }
 const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); try { await f() } catch (e) { await shot('실패'); console.log(`✖ ${name}\n`, errors.slice(0, 5)); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`) }
 
@@ -109,7 +114,7 @@ try {
     await d.getByLabel('Admin API 키').fill(key)
     await d.getByRole('button', { name: '연결', exact: true }).click()
     await message('블로그에 연결했습니다', '확인', url)
-    await page.locator('.status').getByText('연결됨').waitFor()
+    await page.locator('.status').getByText('온라인').waitFor()
     assert.equal(await d.count(), 0)
     await app.close()
     await launch('wizard')
@@ -247,9 +252,57 @@ try {
     await page.waitForTimeout(200)
     assert.match(JSON.stringify((await nodes('앱 소개 글'))[0]), /"type":"link".*https:\/\/example\.com/)
   })
+  await step('글 전체의 글꼴과 글자 크기를 바꾼다', async () => {
+    await tab('홈')
+    assert.deepEqual(fonts, []) // 고르기 전에는 받지 않는다
+    const p = page.locator('.paper [contenteditable=true] p').first()
+    const css = () => p.evaluate((e) => { const c = getComputedStyle(e); return [c.fontFamily.split(',')[0], c.fontSize] })
+    const before = await css()
+    await page.locator('select[aria-label=글꼴]').selectOption({ label: '나눔고딕' })
+    await page.getByLabel('글자 크기', { exact: true }).selectOption('24')
+    assert.deepEqual(await css(), ['"Nanum Gothic"', '24px'])
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.paper')), true) // 이어서 글을 쓸 수 있다
+    await shot('11-글꼴')
+    await saved()
+    assert.deepEqual((await disk()).map((x) => [x.font, x.size]), [['nanum-gothic', 24]])
+    assert.deepEqual([...new Set(fonts)], ['https://fonts.bunny.net/css?family=nanum-gothic:400,700&display=swap'])
+    await bar('font:')
+    await bar('size:0')
+    await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-label="글자 크기"]')!.value === '0')
+    assert.deepEqual(await css(), before)
+    await bar('font:gowun-batang')
+    await bar('size:20')
+    await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-label="글꼴"]')!.value === 'gowun-batang')
+  })
+  await step('메뉴 막대에 홈, 삽입, 블로그가 있고 리본과 같이 움직인다', async () => {
+    const all = await app.evaluate(({ Menu }) => {
+      const walk = (m: Electron.Menu): Electron.MenuItem[] => m.items.flatMap((i) => [i, ...(i.submenu ? walk(i.submenu) : [])])
+      const m = Menu.getApplicationMenu()!
+      return { top: m.items.map((i) => i.label), bare: walk(m).filter((i) => i.type !== 'separator' && !i.toolTip && !m.items.includes(i)).map((i) => i.label) }
+    })
+    assert.deepEqual(all, { top: ['g-writer', '파일', '편집', '홈', '삽입', '블로그', '윈도우'], bare: [] })
+    const p = page.locator('.paper [contenteditable=true] p').first()
+    await p.click()
+    await page.keyboard.press(end)
+    await page.keyboard.press(toStart)
+    await bar('format:italic')
+    await page.locator('button[aria-label=기울임][aria-pressed=true]').waitFor()
+    await page.waitForTimeout(100)
+    assert.deepEqual(await barState('format:italic', 'format:bold', 'block:paragraph', 'font:gowun-batang', 'blog:web', 'blog:tags', 'blog:connect'), [[true, true], [true, false], [true, true], [true, true], [false, false], [false, false], [true, false]])
+    await bar('clear:clear')
+    await page.locator('button[aria-label=기울임][aria-pressed=false]').waitFor()
+    // 파일을 고르는 창은 사용자가 누른 것으로 봐야 열린다
+    const [pick] = await Promise.all([page.waitForEvent('filechooser'), bar('insert:picture')])
+    assert.ok(pick.isMultiple())
+    await bar('blog:connect')
+    const d = page.getByRole('dialog', { name: '블로그 연결' })
+    await d.waitFor()
+    await bar('blog:remote') // 창이 열려 있으면 아무것도 하지 않는다
+    assert.equal(await page.getByRole('dialog').count(), 1)
+    await page.keyboard.press('Escape')
+    await d.waitFor({ state: 'detached' })
+  })
   if (!url) {
-    // Mac의 메뉴 막대
-    if (process.platform === 'darwin') assert.deepEqual(await app!.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.flatMap((i) => i.submenu!.items).filter((i) => i.type !== 'separator' && !i.toolTip).map((i) => i.label)), [])
     await step('이 컴퓨터의 글꼴로도 리본이 잘리지 않는다', async () => {
       await fits()
       await menu('옵션')
@@ -274,9 +327,20 @@ try {
     await d.getByRole('button', { name: '연결', exact: true }).click()
     await message('블로그에 연결했습니다', '확인', url)
     await d.waitFor({ state: 'detached' })
-    await page.locator('.status').getByText('연결됨').waitFor()
+    await page.locator('.status').getByText('온라인').waitFor()
     const config = await readFile(join(work, 'profile', 'config.json'), 'utf8')
     assert.ok(!config.includes(key.split(':')[1]!))
+  })
+  await step('블로그에 닿지 않으면 오프라인으로 바뀐다', async () => {
+    const net = (offline: boolean) => app.evaluate(({ net }, offline) => { const g = globalThis as { online?: typeof net.fetch }; g.online ??= net.fetch; net.fetch = offline ? async () => { throw new TypeError('끊김') } : g.online }, offline)
+    await shot('12-온라인')
+    await net(true)
+    await page.evaluate(() => dispatchEvent(new Event('offline')))
+    await page.locator('.status .line-off').getByText('오프라인').waitFor()
+    await shot('12-오프라인')
+    await net(false)
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await page.locator('.status .line-on').getByText('온라인').waitFor()
   })
   let id = ''
   await step('태그와 대표 이미지를 정하고 초안을 보낸다', async () => {
@@ -303,6 +367,7 @@ try {
     await d.getByRole('button', { name: '발행', exact: true }).click()
     await page.getByText('발행했습니다').waitFor()
     assert.equal((await ghost.get(id)).status, 'published')
+    assert.match((await ghost.get(id)).codeinjection_head!, /data-font="gowun-batang" data-size="20"/)
     assert.ok(await button('초안 전송').isDisabled())
     await page.getByLabel('제목', { exact: true }).fill('고친 소개 글')
     await page.getByText('보내지 않은 수정 있음').waitFor()

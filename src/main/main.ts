@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, session, shell, type MenuItemConstructorOptions } from 'electron'
 import { MEDIA, type Added, type Api, type Command, type EditCommand, type License, type Outside, type PostView, type SendMode, type Settings, type State } from '../shared/api.ts'
-import { getLang, pickLang, setLang, t } from '../shared/i18n.ts'
+import { getLang, m, pickLang, setLang, t } from '../shared/i18n.ts'
+import { KOREAN, LATIN, SIZES, type Font } from '../shared/look.ts'
+import { BLOG, checked, FORMATS, INSERTS, LISTS, STYLES, usable, type Entry, type MenuState } from '../shared/menu.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { isModel, modelOf, PROVIDERS, type AiAsk, type AiLogin, type Provider } from '../shared/ai.ts'
 import { safeUrl } from '../shared/markdown.ts'
@@ -211,16 +213,48 @@ async function launchUpdate(): Promise<void> {
   }
 }
 
+// 메뉴 막대는 맥에만 있다. 시험은 다른 컴퓨터에서도 메뉴를 만들어 본다
+const hasMenu = isMac || (!app.isPackaged && !!process.env.G_WRITER_TEST_MENU)
+let menuNow: MenuState = { editor: false, blog: false, remote: false, live: false, sending: false, ai: false, aiOpen: false, formats: [], block: '', font: '', size: 0 }
+/** 쓸 수 없는 것을 끄고 지금 서식에 표시한다 */
+function showMenu(): void {
+  const walk = (m: Menu | null | undefined): void => m?.items.forEach((i) => {
+    if (i.submenu) return walk(i.submenu)
+    if (!i.id?.includes(':')) return
+    i.enabled = usable(i.id, menuNow)
+    if (i.type === 'checkbox') i.checked = checked(i.id, menuNow)
+  })
+  walk(Menu.getApplicationMenu())
+}
 function setMenu(): void {
-  if (!isMac) return Menu.setApplicationMenu(null)
+  if (!hasMenu) return Menu.setApplicationMenu(null)
+  // 파일을 고르는 창은 사용자가 누른 것으로 알려야 열린다
+  const run = (what: string) => () => {
+    showMenu() // 표시는 화면의 상태만 따른다
+    void win?.webContents.executeJavaScript(`dispatchEvent(new CustomEvent('menu', { detail: ${JSON.stringify(what)} }))`, true).catch(() => {})
+  }
+  const item = (group: string, [id, label, desc]: Entry, mark = false): MenuItemConstructorOptions => ({ id: `${group}:${id}`, label: t(label), toolTip: t(desc), type: mark ? 'checkbox' : 'normal', click: run(`${group}:${id}`) })
+  const line: MenuItemConstructorOptions = { type: 'separator' }
+  const groups = (group: string, all: typeof INSERTS) => all.flatMap(([, items], i) => [...(i ? [line] : []), ...items.map((x) => item(group, x))])
+  const fonts = (all: Font[]) => all.map((f) => item('font', [f.id, f.label, m('글 전체의 글꼴을 바꿉니다')], true))
   const send = (c: Command) => () => win?.webContents.send('command', c)
   const template: MenuItemConstructorOptions[] = [
     { label: 'g-writer', submenu: [{ role: 'about', label: t('g-writer에 관하여'), toolTip: t('앱의 이름과 버전을 봅니다') }, { label: t('업데이트 확인…'), toolTip: t('GitHub에 새 버전이 있는지 확인합니다'), click: send('update') }, { type: 'separator' }, { label: t('설정…'), toolTip: t('언어, 화면, 블로그, 업데이트를 바꿉니다'), accelerator: 'Cmd+,', click: send('settings') }, { type: 'separator' }, { role: 'hide', label: t('가리기'), toolTip: t('g-writer의 창을 숨깁니다') }, { role: 'quit', label: t('종료'), toolTip: t('글을 저장하고 앱을 닫습니다') }] },
     { label: t('파일'), submenu: [{ label: t('새 글'), accelerator: 'Cmd+N', toolTip: t('빈 글을 엽니다. 지금 글은 저장됩니다'), click: send('new') }, { label: t('글 열기…'), toolTip: t('내 컴퓨터나 블로그의 글을 엽니다'), accelerator: 'Cmd+O', click: send('open') }, { type: 'separator' }, { label: t('저장'), accelerator: 'Cmd+S', toolTip: t('지금 바로 저장합니다. 쓰는 동안에도 자동으로 저장됩니다'), click: send('save') }] },
     { label: t('편집'), submenu: [{ role: 'undo', label: t('실행 취소'), toolTip: t('방금 고친 것을 되돌립니다') }, { role: 'redo', label: t('다시 실행'), toolTip: t('되돌린 것을 다시 합니다') }, { type: 'separator' }, { role: 'cut', label: t('잘라내기'), toolTip: t('선택한 것을 옮기려고 떼어 냅니다') }, { role: 'copy', label: t('복사'), toolTip: t('선택한 것을 복사합니다') }, { role: 'paste', label: t('붙여넣기'), toolTip: t('복사한 글이나 화면 캡처를 넣습니다') }, { role: 'selectAll', label: t('모두 선택'), toolTip: t('본문 전체를 선택합니다') }] },
+    { label: t('홈'), submenu: [
+      item('send', ['publish', m('발행…'), m('확인 창에서 한 번 더 묻습니다')]), item('send', ['draft', m('초안 전송'), m('공개하지 않고 블로그에 초안으로 보냅니다')]), item('ai', ['ai', m('AI 대화 창'), m('오른쪽에 AI 대화 창을 열거나 닫습니다')], true), line,
+      ...STYLES.map((x) => item('block', x, true)), line, ...LISTS.map((x) => item('block', x, true)), line,
+      { label: t('글꼴'), toolTip: t('글 전체의 글꼴을 바꿉니다'), submenu: [item('font', ['', m('블로그 기본'), m('블로그의 디자인 설정을 따릅니다')], true), line, ...fonts(KOREAN), line, ...fonts(LATIN)] },
+      { label: t('글자 크기'), toolTip: t('글 전체의 글자 크기를 바꿉니다'), submenu: [item('size', ['0', m('블로그 기본'), m('블로그의 디자인 설정을 따릅니다')], true), line, ...SIZES.map((n) => item('size', [String(n), `${n}px`, m('글 전체의 글자 크기를 바꿉니다')], true))] }, line,
+      ...FORMATS.map((x) => item('format', x, true)), item('clear', ['clear', m('서식 지우기'), m('선택한 글자의 서식을 모두 없앱니다')]),
+    ] },
+    { label: t('삽입'), submenu: groups('insert', INSERTS) },
+    { label: t('블로그'), submenu: groups('blog', BLOG) },
     { label: t('윈도우'), submenu: [{ role: 'minimize', label: t('최소화'), toolTip: t('창을 Dock으로 내립니다') }, { role: 'zoom', label: t('확대/축소'), toolTip: t('창의 크기를 화면에 맞춥니다') }, { role: 'close', label: t('닫기'), toolTip: t('글을 저장하고 창을 닫습니다') }] },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  showMenu()
 }
 
 // ---- 화면의 요청 ----
@@ -309,6 +343,12 @@ async function remember(p: PostView): Promise<PostView> {
 
 const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & { addPath(...a: unknown[]): Promise<Added>; addBytes(...a: unknown[]): Promise<Added> } = {
   state: async () => state(),
+  async menuState(x) {
+    const s = (x ?? {}) as MenuState
+    if (!hasMenu || !Array.isArray(s.formats)) return
+    menuNow = s
+    showMenu()
+  },
   async setSettings(x) {
     const s = (x ?? {}) as Partial<Settings>
     const mine = config.data.settings

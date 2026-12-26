@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +26,16 @@ test('파일이 깨지면 바로 앞 저장본으로 되살리고 깨진 파일�
   await writeFile(join(store.dir(b.id), 'post.json'), '{"format":1,')
   assert.equal((await store.read(b.id)).title, '하나')
   assert.ok((await readdir(store.dir(b.id))).includes('post.json.broken'))
+})
+
+test('글꼴이 없던 때의 글을 열어도 고친 글이 되지 않는다', async () => {
+  const b = store.blank()
+  const { font: _f, size: _s, ...old } = await store.update(b.id, (p) => ({ ...p, title: '예전 글' }), () => b)
+  // 0.4.0이 적은 해시와 같아야 한다
+  const hash = createHash('sha256').update(JSON.stringify([old.title, plainLexical(old.lexical), [], '', '', '', '', '', 'public'])).digest('hex')
+  await writeFile(join(store.dir(b.id), 'post.json'), JSON.stringify({ ...old, sentHash: hash }))
+  const p = await store.read(b.id)
+  assert.deepEqual([p.font, p.size, view(p).dirty, view({ ...p, size: 20 }).dirty], ['', 0, false, true])
 })
 
 test('겹친 저장은 차례로 처리한다', async () => {

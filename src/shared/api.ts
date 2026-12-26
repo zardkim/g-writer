@@ -1,4 +1,5 @@
 // 메인 프로세스와 화면이 함께 쓰는 형식
+import type { MenuState } from './menu.ts'
 import type { AiAsk, AiLink, AiLogin, ChatView, ModelInfo, Provider, Suggested } from './ai.ts'
 
 export type Tag = { id?: string; name: string }
@@ -15,6 +16,9 @@ export type Content = {
   metaTitle: string
   metaDescription: string
   visibility: Visibility
+  /** 글 전체의 글꼴(look.ts의 id)과 글자 크기(px). 비었거나 0이면 블로그 기본 */
+  font: string
+  size: number
 }
 export type Remote = { id: string; url: string; status: 'draft' | 'published' | 'scheduled' | 'sent'; updatedAt: string; /** 연결한 블로그 주소 */ blog: string }
 export type Post = Content & {
@@ -111,6 +115,8 @@ export type Api = {
   runUpdate(): Promise<void>
   /** 리본의 클립보드 단추. 지금 초점이 있는 곳에 한다 */
   edit(what: EditCommand): Promise<void>
+  /** 맥의 메뉴 막대에 표시할 지금 상태 */
+  menuState(s: MenuState): Promise<void>
   quit(): Promise<void>
   /** 창을 닫기 전 저장이 끝났다. 실패했으면 false */
   flushed(ok: boolean): Promise<void>

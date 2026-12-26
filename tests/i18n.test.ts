@@ -12,7 +12,7 @@ type Node = { type: string; [k: string]: any }
 /** 코드에 있는 한글. used는 t()나 m()에 넣은 것, raw는 번역되지 않는 것 */
 const used = new Set<string>()
 const raw: string[] = []
-for (const f of ['main', 'renderer', 'preload'].flatMap((d) => readdirSync(join(src, d)).filter((f) => /\.tsx?$/.test(f)).map((f) => join(d, f)))) {
+for (const f of ['main', 'renderer', 'preload', 'shared'].flatMap((d) => readdirSync(join(src, d)).filter((f) => /\.tsx?$/.test(f) && f !== 'en.ts').map((f) => join(d, f)))) {
   const walk = (n: Node): void => {
     let skip: unknown
     if (n.type === 'CallExpression' && ['t', 'm'].includes(n.callee.name) && n.arguments[0]?.type === 'Literal') { skip = n.arguments[0]; used.add(n.arguments[0].value) }

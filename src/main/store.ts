@@ -5,6 +5,7 @@ import { dirname, extname, join } from 'node:path'
 import { EMPTY, MEDIA, plainLexical, type Added, type Blog, type Content, type Post, type PostView, type Settings, type Summary, type Tag } from '../shared/api.ts'
 import { isModel, isProvider, PROVIDERS, type Provider } from '../shared/ai.ts'
 import { t } from '../shared/i18n.ts'
+import { cleanFont, cleanSize } from '../shared/look.ts'
 import { replace } from './replace.ts'
 
 /** 쓰다가 꺼져도 이전 파일이 남도록 새 파일에 쓰고 바꾼다. 이전 파일은 .bak으로 남긴다 */
@@ -104,12 +105,12 @@ export function cleanContent(x: unknown): Content {
   const lexical = str(c.lexical, 50_000_000)
   if (!Array.isArray((JSON.parse(lexical) as { root?: { children?: unknown } }).root?.children)) throw new Error(t('잘못된 글입니다'))
   return {
-    title: str(c.title, 2000), lexical, featureImage: str(c.featureImage, 4000), slug: str(c.slug, 200), excerpt: str(c.excerpt, 2000), metaTitle: str(c.metaTitle, 2000), metaDescription: str(c.metaDescription, 2000), visibility: c.visibility,
+    title: str(c.title, 2000), lexical, featureImage: str(c.featureImage, 4000), slug: str(c.slug, 200), excerpt: str(c.excerpt, 2000), metaTitle: str(c.metaTitle, 2000), metaDescription: str(c.metaDescription, 2000), visibility: c.visibility, font: cleanFont(c.font), size: cleanSize(c.size), // 0.4.0까지의 글에는 글꼴과 크기가 없다
     tags: c.tags.map((t: Tag) => ({ ...(t.id ? { id: str(t.id, 50) } : {}), name: str(t.name, 200) })),
   }
 }
 export function contentHash(c: Content): string {
-  return createHash('sha256').update(JSON.stringify([c.title, plainLexical(c.lexical), c.tags.map((t) => t.name), c.featureImage, c.slug, c.excerpt, c.metaTitle, c.metaDescription, c.visibility])).digest('hex')
+  return createHash('sha256').update(JSON.stringify([c.title, plainLexical(c.lexical), c.tags.map((t) => t.name), c.featureImage, c.slug, c.excerpt, c.metaTitle, c.metaDescription, c.visibility, ...(c.font || c.size ? [c.font, c.size] : [])])).digest('hex')
 }
 export const view = (p: Post): PostView => ({ ...p, dirty: contentHash(p) !== p.sentHash })
 
@@ -139,7 +140,7 @@ export class PostStore {
   /** 새 글. 처음 저장할 때 폴더가 생긴다 */
   blank(now = new Date()): Post {
     const day = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
-    return { format: 1, id: `${day}-${randomUUID().replaceAll('-', '').slice(0, 12)}`, createdAt: now.toISOString(), savedAt: '', title: '', lexical: EMPTY, tags: [], featureImage: '', slug: '', excerpt: '', metaTitle: '', metaDescription: '', visibility: 'public', uploads: {} }
+    return { format: 1, id: `${day}-${randomUUID().replaceAll('-', '').slice(0, 12)}`, createdAt: now.toISOString(), savedAt: '', title: '', lexical: EMPTY, tags: [], featureImage: '', slug: '', excerpt: '', metaTitle: '', metaDescription: '', visibility: 'public', font: '', size: 0, uploads: {} }
   }
   async #read(id: string): Promise<Post | undefined> {
     return readSafe(this.#file(id), (x) => {

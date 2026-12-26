@@ -10,6 +10,7 @@ A Windows and Mac app for writing and publishing to your Ghost blog. Write as yo
 
 - **What you see is what you get:** Uses the same editor as Ghost, so posts written on the web open unchanged. If a post has cards the app doesn't know, it tells you instead of opening it and losing content.
 - **Ribbon:** Modeled on [Open Live Writer](https://github.com/OpenLiveWriter/OpenLiveWriter). Text styles, headings, lists, pictures, galleries, bookmarks, callouts and more.
+- **Font and text size:** Choose a web font and size for each post, including Korean fonts such as Nanum Gothic. Your blog shows them too.
 - **Pictures:** Paste a screenshot or drop a file. They're uploaded when you send the post.
 - **Autosave:** Works offline. Posts are saved in `Documents/g-writer` on your computer.
 - **Drafts and publishing:** Set tags, feature image, visibility, URL and excerpt. You can also edit published posts.
@@ -85,11 +86,14 @@ Change the model in AI settings. Costs shown are estimates, so check the provide
 
 - The API key gives access to member data as well as posts. The app encrypts it with your operating system's secure storage and keeps it only on this computer.
 - The app talks to the blog you connect and collects no usage data. It also asks GitHub whether there's a new version, which you can turn off in Options. Embeds in a post, such as videos, may load content from their own sites.
+- If you choose a font, the app and your readers' browsers download it from [Bunny Fonts](https://fonts.bunny.net), the same service Ghost's own font settings use.
 - If you connect the AI, your questions, the chat, your tone setting, and the title and text you choose (including link addresses and picture descriptions) are sent to the company behind the AI you chose (Anthropic, OpenAI or Google) or to the local server you set. If you switch AIs, that post's chat goes to the new one too. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. API keys and the ChatGPT sign-in are encrypted with your operating system's secure storage. Chat history is kept only in the post folder on this computer.
 
 ## Known limits
 
 - Text inside the editor's cards comes from Ghost and is always in English.
+- The font and text size apply to the whole post, because Ghost doesn't store them for part of the text. To make part of it larger, use Heading 1-3.
+- They show on the post's page on your blog, but not in newsletters or in themes that don't use Ghost's standard `gh-content` name.
 - Tables go in a Markdown card.
 - Scheduling and preview aren't available yet.
 

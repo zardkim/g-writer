@@ -87,6 +87,18 @@ test('블로그의 글을 가져와 고쳐 보내도 본문이 같다', async ()
   assert.equal(h.title, '앱에서 고친 글')
   assert.equal(plainLexical(h.lexical!), plainLexical(g.lexical!))
   assert.equal(h.codeinjection_head, '<!-- 남아야 함 -->')
+  // 글꼴과 크기를 정해도 직접 넣은 코드는 남고, 발행한 화면에 나온다
+  await store.update(p.id, (x) => ({ ...x, font: 'nanum-gothic', size: 20 }))
+  sent(await pub.send(client, p.id, 'publish'))
+  const i = await client.get(g.id)
+  assert.ok(i.codeinjection_head!.startsWith('<!-- 남아야 함 -->\n'))
+  const html = await (await fetch(i.url)).text()
+  assert.ok(html.includes('family=nanum-gothic:400,700') && html.includes('--content-font-size:20px'))
+  const again = await pub.pull(client, p.id)
+  assert.deepEqual([again.font, again.size, again.dirty], ['nanum-gothic', 20, false])
+  await store.update(p.id, (x) => ({ ...x, font: '', size: 0 }))
+  sent(await pub.send(client, p.id, 'publish'))
+  assert.equal((await client.get(g.id)).codeinjection_head, '<!-- 남아야 함 -->')
   assert.equal((await pub.open(client, g.id)).id, p.id) // 두 번 가져오지 않는다
 })
 

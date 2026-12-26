@@ -16,7 +16,7 @@ export class GhostError extends Error {
 }
 export type GhostPost = {
   id: string; title: string; slug: string; url: string; status: Remote['status']; updated_at: string; created_at: string; lexical: string | null; mobiledoc?: string | null
-  feature_image: string | null; custom_excerpt: string | null; meta_title: string | null; meta_description: string | null; visibility: string; tags?: { id: string; name: string }[]
+  feature_image: string | null; custom_excerpt: string | null; meta_title: string | null; meta_description: string | null; codeinjection_head?: string | null; visibility: string; tags?: { id: string; name: string }[]
 }
 type Page = { meta?: { pagination?: { next: number | null } } }
 

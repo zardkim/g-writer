@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { plainLexical, type Content, type Post, type PostView, type Remote, type Resolve, type SendMode, type SendResult } from '../shared/api.ts'
 import { t } from '../shared/i18n.ts'
+import { readLook, withLook } from '../shared/look.ts'
 import { GhostError, type GhostClient, type GhostPost } from './ghost.ts'
 import { contentHash, view, type PostStore } from './store.ts'
 
@@ -16,13 +17,16 @@ export function fromGhost(g: GhostPost): Content {
     title: g.title, lexical: g.lexical || '{"root":{"children":[],"direction":null,"format":"","indent":0,"type":"root","version":1}}',
     tags: (g.tags ?? []).map((t) => ({ id: t.id, name: t.name })), featureImage: g.feature_image ?? '', slug: g.slug, excerpt: g.custom_excerpt ?? '',
     metaTitle: g.meta_title ?? '', metaDescription: g.meta_description ?? '', visibility: (['public', 'members', 'paid'] as const).find((v) => v === g.visibility) ?? 'tiers',
+    ...readLook(g.codeinjection_head),
   }
 }
 /** 앱이 다루는 항목만 보낸다. 나머지는 Ghost에 있는 값이 그대로 남는다 */
-function toGhost(c: Content): object {
+function toGhost(c: Content, now?: GhostPost): object {
+  const old = now?.codeinjection_head ?? ''
+  const head = withLook(old, c.font, c.size)
   return {
     title: c.title.trim() || t('(제목 없음)'), lexical: c.lexical, tags: c.tags, feature_image: c.featureImage || null, custom_excerpt: c.excerpt || null, meta_title: c.metaTitle || null, meta_description: c.metaDescription || null,
-    ...(c.slug ? { slug: c.slug } : {}), ...(c.visibility === 'tiers' ? {} : { visibility: c.visibility }),
+    ...(c.slug ? { slug: c.slug } : {}), ...(c.visibility === 'tiers' ? {} : { visibility: c.visibility }), ...(head === old ? {} : { codeinjection_head: head || null }),
   }
 }
 
@@ -72,7 +76,7 @@ export class Publisher {
       if (mode === 'draft' && isLive(now.status)) throw new Error(t('이미 발행된 글입니다. 발행 버튼으로 수정하세요'))
     }
 
-    const body = toGhost(await this.#upload(client, post))
+    const body = toGhost(await this.#upload(client, post), now)
     let saved: GhostPost
     if (now) {
       try {
@@ -153,4 +157,4 @@ export class Publisher {
   }
 }
 
-const sentKey = (p: { title: string; lexical: string }): string => contentHash({ title: p.title, lexical: plainLexical(p.lexical), tags: [], featureImage: '', slug: '', excerpt: '', metaTitle: '', metaDescription: '', visibility: 'public' })
+const sentKey = (p: { title: string; lexical: string }): string => contentHash({ title: p.title, lexical: plainLexical(p.lexical), tags: [], featureImage: '', slug: '', excerpt: '', metaTitle: '', metaDescription: '', visibility: 'public', font: '', size: 0 })

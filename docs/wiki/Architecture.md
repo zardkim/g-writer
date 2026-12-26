@@ -35,9 +35,13 @@ API 키는 메인에만 있습니다. 화면에는 넘기지 않습니다.
 | `src/renderer/Tooltip.tsx` | 툴팁 |
 | `src/renderer/koenig.ts` | 리본과 편집기 연결 |
 | `src/shared/markdown.ts` | 마크다운과 편집기 형식의 변환 |
+| `src/shared/look.ts` | 글꼴 목록, 글의 head에 넣을 스타일 만들기와 읽기 |
+| `src/shared/menu.ts` | 리본과 Mac의 메뉴 막대가 함께 쓰는 명령 목록 |
 | `src/shared` | 형식, 테마 색, 번역 |
 
-명령을 추가할 때는 `src/shared/api.ts`의 `Api`, `preload.ts`의 목록, `main.ts`의 구현을 함께 고칩니다.
+리본에 단추를 더할 때는 `menu.ts`의 목록과 `App.tsx`의 `run`을 함께 고칩니다. 메뉴 막대에는 저절로 나옵니다. 다른 컴퓨터에서 메뉴 막대를 시험하려면 `G_WRITER_TEST_MENU=1`로 켭니다.
+
+메인에 명령을 추가할 때는 `src/shared/api.ts`의 `Api`, `preload.ts`의 목록, `main.ts`의 구현을 함께 고칩니다.
 
 ## 글 저장
 
@@ -60,6 +64,15 @@ DB를 쓰지 않습니다. 글 하나가 폴더 하나입니다.
 4. 글을 만들거나 고치고, 받은 글 ID와 `updated_at`을 저장합니다.
 
 응답을 받지 못하면 글이 두 번 만들어질 수 있습니다. 그래서 다음에 보내기 전에 제목과 본문이 같은 글이 이미 생겼는지 확인합니다.
+
+## 글꼴과 글자 크기
+
+Ghost 6.85는 글자 노드의 `style`을 발행할 때 버립니다. 그래서 글 전체에 하나만 정하고, 글의 `codeinjection_head`에 `<!-- g-writer:look -->`로 감싼 스타일을 넣습니다.
+
+- 사용자가 Ghost에서 직접 넣은 코드는 그대로 두고, 감싼 부분만 바꾸거나 뺍니다. 바뀐 것이 없으면 이 항목을 보내지 않습니다.
+- 블로그의 글을 가져올 때는 스타일의 `data-font`와 `data-size`를 읽습니다. 목록에 없는 값은 블로그 기본으로 봅니다.
+- 스타일은 `.gh-content`와 글 제목에만 적용합니다. Ghost의 기본 테마(Casper, Source)가 쓰는 `--gh-font-body`, `--gh-font-heading`, `--content-font-size`도 함께 정합니다.
+- 글꼴은 Ghost가 쓰는 fonts.bunny.net에서 받습니다. 한글 글꼴은 굵기마다 400~530KB입니다.
 
 ## AI
 
