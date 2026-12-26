@@ -47,6 +47,7 @@ async function launch(profile = 'profile'): Promise<void> {
   page = await app.firstWindow()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('filechooser', () => {}) // 켤 때부터 가로챈다. 메뉴 막대로 열면 기다리기 시작할 때는 이미 늦을 수 있다
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   await page.route('https://fonts.bunny.net/**', (r) => { fonts.push(r.request().url()); return r.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }) })
   await body().waitFor()
