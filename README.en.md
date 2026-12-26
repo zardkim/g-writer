@@ -14,6 +14,7 @@ A Windows and Mac app for writing and publishing to your Ghost blog. Write as yo
 - **Autosave:** Works offline. Posts are saved in `Documents/g-writer` on your computer.
 - **Drafts and publishing:** Set tags, feature image, visibility, URL and excerpt. You can also edit published posts.
 - **Conflict warnings:** If a post was changed on the web, the app asks what to do instead of overwriting it.
+- **AI (optional):** Chat with Claude in the side panel to polish your post and get drafts, translations, titles and tags. Uses your own API key.
 - **Appearance:** Light and dark, Korean and English.
 
 ## Requirements
@@ -60,10 +61,21 @@ A setup wizard opens the first time you start the app. Have your blog address an
 
 You can write without connecting. To connect later or change the connection, use **Blog account → Connect blog**.
 
+## Connecting the AI
+
+The AI is optional. You need a [Claude API key](https://platform.claude.com/keys/api-keys), and you pay Anthropic directly for what you use.
+
+1. Click **AI** on the **Home** tab and open **AI settings**.
+2. Read what is sent, agree, enter your key and click **Connect**. When you create the key, set its Scope to a single workspace.
+3. Select some text and click **Polish**, or ask your own question. Answers go into your post only when you click **Replace selection** or **Insert below**.
+
+The default model is Claude Sonnet 5.6; change it in AI settings. Costs shown are estimates, so check the Claude Console for actual charges.
+
 ## Privacy
 
 - The API key gives access to member data as well as posts. The app encrypts it with your operating system's secure storage and keeps it only on this computer.
 - The app talks to the blog you connect and collects no usage data. It also asks GitHub whether there's a new version, which you can turn off in Options. Embeds in a post, such as videos, may load content from their own sites.
+- If you connect the AI, your questions, the chat, and the title and text you choose are sent to Anthropic. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. If a safety check declines a question, Anthropic may retry it with another Claude model. Chat history is kept only in the post folder on this computer.
 
 ## Known limits
 

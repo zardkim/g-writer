@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFile, mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { EMPTY, MEDIA, plainLexical, type Added, type Blog, type Content, type Post, type PostView, type Settings, type Summary, type Tag } from '../shared/api.ts'
+import { isModel } from '../shared/ai.ts'
 import { t } from '../shared/i18n.ts'
 import { replace } from './replace.ts'
 
@@ -22,7 +23,7 @@ export async function writeSafe(file: string, text: string, backup = true): Prom
 }
 
 /** 파일을 읽는다. 깨졌으면 옆에 남겨 두고 사본에서 되살린다 */
-async function readSafe<T>(file: string, check: (x: unknown) => T): Promise<T | undefined> {
+export async function readSafe<T>(file: string, check: (x: unknown) => T): Promise<T | undefined> {
   for (const f of [file, `${file}.bak`]) {
     let text: string
     try {
@@ -42,9 +43,9 @@ async function readSafe<T>(file: string, check: (x: unknown) => T): Promise<T | 
 // ---- 설정 ----
 
 export type SavedBlog = Blog & { /** OS 보안 저장소로 암호화한 API 키 */ secret: string }
-type Config = { settings: Settings; blog?: SavedBlog }
+type Config = { settings: Settings; blog?: SavedBlog; ai?: { /** 암호화한 AI API 키 */ secret: string } }
 export class ConfigStore {
-  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '', autoUpdate: true, welcomed: false } }
+  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '', autoUpdate: true, welcomed: false, side: 'info', ai: true, aiModel: 'claude-sonnet-5-6', aiTone: '' } }
   #file: string
   #writing: Promise<void> = Promise.resolve()
   constructor(file: string) {
@@ -62,6 +63,11 @@ export class ConfigStore {
     if (typeof s?.panel === 'boolean') this.data.settings.panel = s.panel
     if (typeof s?.autoUpdate === 'boolean') this.data.settings.autoUpdate = s.autoUpdate
     if (typeof s?.welcomed === 'boolean') this.data.settings.welcomed = s.welcomed
+    if (s?.side === 'ai') this.data.settings.side = 'ai'
+    if (typeof s?.ai === 'boolean') this.data.settings.ai = s.ai
+    if (isModel(s?.aiModel)) this.data.settings.aiModel = s.aiModel
+    if (typeof s?.aiTone === 'string') this.data.settings.aiTone = s.aiTone.slice(0, 2000)
+    if (typeof d.ai?.secret === 'string') this.data.ai = { secret: d.ai.secret }
     if (typeof s?.lastPost === 'string') this.data.settings.lastPost = s.lastPost
     const b = d.blog
     if (b && [b.url, b.title, b.version, b.secret].every((v) => typeof v === 'string')) this.data.blog = b

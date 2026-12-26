@@ -7,6 +7,10 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, 
 import { MEDIA, type Added, type Api, type Command, type EditCommand, type License, type Outside, type PostView, type SendMode, type Settings, type State } from '../shared/api.ts'
 import { getLang, pickLang, setLang, t } from '../shared/i18n.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
+import { isModel, type AiAsk } from '../shared/ai.ts'
+import { safeUrl } from '../shared/markdown.ts'
+import { Chats } from './ai.ts'
+import { Claude } from './ai-claude.ts'
 import { blogAddress, GhostClient, GhostError, mime } from './ghost.ts'
 import { Publisher } from './publisher.ts'
 import { cleanContent, ConfigStore, PostStore, view } from './store.ts'
@@ -26,6 +30,8 @@ let posts: PostStore
 let publisher: Publisher
 let client: GhostClient | undefined
 let updater: Updater
+let chats: Chats
+let claude: Claude | undefined
 /** 블로그로 보내는 중인 글의 수. 보내는 동안에는 업데이트하지 않는다 */
 let sends = 0
 
@@ -39,6 +45,7 @@ async function start(): Promise<void> {
   const test = app.isPackaged ? undefined : process.env.G_WRITER_TEST_FOLDER
   posts = new PostStore(test ?? join(app.getPath('documents'), 'g-writer'))
   publisher = new Publisher(posts)
+  chats = new Chats((id) => posts.dir(id), aiSetup, (id, view) => { if (win && !win.isDestroyed()) win.webContents.send('chat', id, view) })
   // 개발 중에만 시험용 주소로 바꿀 수 있다. 설치본은 항상 GitHub를 본다
   const source = app.isPackaged ? undefined : process.env.G_WRITER_TEST_UPDATE
   updater = new Updater({
@@ -135,6 +142,7 @@ function openWindow(): void {
     if (flushed) return
     const done = async (ok: boolean) => {
       clearTimeout(timer)
+      await chats.close()
       if (ok) await posts.idle()
       else {
         const r = await dialog.showMessageBox(w, { type: 'warning', message: t('글을 저장하지 못했습니다'), detail: t('지금 닫으면 마지막으로 저장한 뒤에 쓴 내용이 사라집니다.'), buttons: [t('계속 편집'), t('저장하지 않고 닫기')], defaultId: 0, cancelId: 0, noLink: true })
@@ -220,13 +228,21 @@ const oneOf = <T extends string>(x: unknown, ...all: T[]): T => {
 }
 const state = (): State => {
   const b = config.data.blog
-  return { settings: config.data.settings, lang: getLang(), ...(b ? { blog: { url: b.url, title: b.title, version: b.version } } : {}), folder: posts.folder, version: app.getVersion(), update: updater.view }
+  return { settings: config.data.settings, lang: getLang(), ...(b ? { blog: { url: b.url, title: b.title, version: b.version } } : {}), folder: posts.folder, version: app.getVersion(), aiReady: !!config.data.ai, update: updater.view }
+}
+const decrypt = (secret: string, wrong: string) => safeStorage.decryptStringAsync(Buffer.from(secret, 'base64')).then((r) => r.result, () => { throw new Error(wrong) })
+const claudeOf = (key: string) => new Claude(key, (u, i) => net.fetch(u as string, i), app.isPackaged ? undefined : process.env.G_WRITER_TEST_AI)
+async function aiSetup() {
+  const a = config.data.settings.ai ? config.data.ai : undefined
+  if (!a) throw new Error(t('먼저 AI를 연결하세요'))
+  claude ??= claudeOf(await decrypt(a.secret, t('저장된 AI API 키를 읽을 수 없습니다. AI 설정에서 다시 연결하세요')))
+  return { claude, model: config.data.settings.aiModel, tone: config.data.settings.aiTone }
 }
 async function ghost(): Promise<GhostClient> {
   const b = config.data.blog
   if (!b) throw new Error(t('먼저 블로그를 연결하세요'))
   if (!client) {
-    const key = await safeStorage.decryptStringAsync(Buffer.from(b.secret, 'base64')).then((r) => r.result, () => { throw new Error(t('저장된 API 키를 읽을 수 없습니다. 블로그를 다시 연결하세요')) })
+    const key = await decrypt(b.secret, t('저장된 API 키를 읽을 수 없습니다. 블로그를 다시 연결하세요'))
     client = new GhostClient(b.url, key, (u, i) => net.fetch(u, i))
   }
   return client
@@ -254,6 +270,13 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     }
     if (s.panel !== undefined) mine.panel = s.panel === true
     if (s.autoUpdate !== undefined) mine.autoUpdate = s.autoUpdate === true
+    if (s.side !== undefined) mine.side = oneOf(s.side, 'info', 'ai')
+    if (s.ai !== undefined) {
+      mine.ai = s.ai === true
+      if (!mine.ai) await chats.close()
+    }
+    if (isModel(s.aiModel)) mine.aiModel = s.aiModel
+    if (s.aiTone !== undefined) mine.aiTone = text(s.aiTone, 2000)
     if (s.welcomed !== undefined) mine.welcomed = s.welcomed === true
     await config.save()
     return state()
@@ -289,6 +312,7 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     return remember(view(await posts.update(text(id), (p) => ({ ...p, ...c }), blank)))
   },
   async trashPost(id) {
+    await chats.drop(text(id))
     await shell.trashItem(posts.dir(text(id)))
   },
   async remotePosts(search, n) {
@@ -310,7 +334,9 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
   tags: async () => (await ghost()).tags(),
   oembed: async (url, type) => (await ghost()).oembed(text(url), type === undefined ? undefined : text(type, 50)),
   async openOutside(what, id) {
-    const w = oneOf<Outside>(what, 'post', 'admin', 'folder')
+    const w = oneOf<Outside>(what, 'post', 'admin', 'folder', 'aiKeys', 'aiBilling', 'aiPolicy')
+    const page = { aiKeys: 'https://platform.claude.com/keys/api-keys', aiBilling: 'https://platform.claude.com/spending/billing', aiPolicy: 'https://platform.claude.com/docs/en/manage-claude/api-and-data-retention' }[w as string]
+    if (page) return shell.openExternal(page)
     if (w === 'folder') {
       await mkdir(posts.folder, { recursive: true })
       const e = await shell.openPath(posts.folder)
@@ -326,6 +352,39 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     await shell.openExternal(url)
   },
   openKeys: async (url) => shell.openExternal(`${blogAddress(text(url))}/ghost/#/settings/integrations`),
+  async aiConnect(key) {
+    const secret = text(key, 500).trim()
+    if (!/^sk-ant-[\w-]+$/.test(secret)) throw new Error(t('Claude API 키의 형식이 아닙니다. sk-ant- 로 시작합니다'))
+    const next = claudeOf(secret)
+    await next.check()
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error(t('이 컴퓨터의 보안 저장소를 쓸 수 없어 API 키를 저장하지 못했습니다'))
+    config.data.ai = { secret: (await safeStorage.encryptStringAsync(secret)).toString('base64') }
+    claude = next
+    await config.save()
+    return state()
+  },
+  async aiDisconnect() {
+    await chats.close()
+    delete config.data.ai
+    claude = undefined
+    await config.save()
+    return state()
+  },
+  aiChat: (id) => chats.view(text(id)),
+  aiSend: (id, ask) => {
+    const a = ask as AiAsk
+    return chats.send(text(id), { text: text(a?.text, 100_000), scope: oneOf(a.scope, 'selection', 'post', 'none'), material: text(a.material, 5_000_000), title: text(a.title, 2000), retry: a.retry === true })
+  },
+  aiStop: (id) => chats.stop(text(id)),
+  aiClear: (id) => chats.clear(text(id)),
+  async aiForget() {
+    for (const p of await posts.all()) await chats.clear(p.id)
+  },
+  aiSuggest: (title, post, tags) => chats.suggest(text(title, 2000), text(post, 5_000_000), (Array.isArray(tags) ? tags : []).slice(0, 300).map((x) => text(x, 200)), AbortSignal.timeout(180_000)),
+  async openLink(url) {
+    if (!safeUrl(text(url, 4000))) throw new Error(t('열 수 없는 주소입니다'))
+    await shell.openExternal(text(url, 4000))
+  },
   checkUpdate: () => updater.check(false),
   runUpdate,
   licenses: async () => JSON.parse(await readFile(join(root, 'licenses.json'), 'utf8')) as License[],

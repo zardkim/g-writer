@@ -4,20 +4,20 @@ html,body,#root{height:100%;margin:0}
 html{font-size:62.5%} /* 편집기의 rem은 1rem = 10px을 전제로 한다 */
 body{overflow:hidden;font:13px/1.4 var(--font);color:var(--text);background:var(--bg);user-select:none}
 .app{display:flex;flex-direction:column;height:100%}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,.blocked,dialog) :is(button,input,select,textarea){font:inherit;color:inherit}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,.blocked,dialog) button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--field);white-space:nowrap}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,.blocked,dialog) button:hover:not(:disabled){background:var(--soft)}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,.blocked,dialog) button:disabled{opacity:.45}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,dialog) button.plain{border-color:transparent;background:transparent;padding:0 10px}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,dialog) button.plain:hover:not(:disabled),.ribbon button.plain[aria-pressed=true],.ribbon .big[aria-pressed=true]{background:var(--soft)}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,.blocked,dialog) :is(button,input,select,textarea){font:inherit;color:inherit}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,.blocked,dialog) button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--field);white-space:nowrap}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,.blocked,dialog) button:hover:not(:disabled){background:var(--soft)}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,.blocked,dialog) button:disabled{opacity:.45}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,dialog) button.plain{border-color:transparent;background:transparent;padding:0 10px}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,dialog) button.plain:hover:not(:disabled),.ribbon button.plain[aria-pressed=true],.ribbon .big[aria-pressed=true]{background:var(--soft)}
 .ribbon .tools button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--link)}
-:is(.titlebar,.ribbon,.band,.panel,.status,.notice,dialog) button.square{flex:none;width:32px;padding:0}
+:is(.titlebar,.ribbon,.band,.side,.status,.notice,dialog) button.square{flex:none;width:32px;padding:0}
 :is(.ribbon,dialog) button.primary,:is(.ribbon,dialog) button.primary:hover:not(:disabled){border-color:transparent;background:var(--accent);color:var(--onAccent);font-weight:600}
 :is(.ribbon,dialog) button.primary:hover:not(:disabled){filter:brightness(1.08)}
 dialog button.danger{color:var(--danger)}
 .app :focus-visible:not([contenteditable],.tags input,.title,.koenig-lexical *){outline:2px solid var(--link);outline-offset:1px}
-:is(.band,.panel,dialog) :is(input,select,textarea){width:100%;min-height:32px;padding:6px 10px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);user-select:text}
-:is(.panel,dialog) textarea{resize:vertical}
+:is(.band,.side,dialog) :is(input,select,textarea){width:100%;min-height:32px;padding:6px 10px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);user-select:text}
+:is(.side,dialog) textarea{resize:vertical}
 ::placeholder{color:var(--sub)}
 ::-webkit-scrollbar{width:12px;height:12px}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:6px;background:var(--edge) content-box}
 .icon{flex:none;fill:none;stroke:currentColor;stroke-width:var(--stroke);stroke-linecap:round;stroke-linejoin:round}
@@ -65,7 +65,9 @@ main{flex:1;min-width:0;overflow:hidden auto;background:var(--surface)}
 .paper{--kg-font-body:var(--font);--kg-font-heading:var(--font);--kg-font-body-line-height:1.75em}
 .blocked{display:grid;height:100%;place-content:center;justify-items:center;gap:10px;text-align:center;line-height:1.7}.blocked :is(h2,p){margin:0}
 
-.panel{display:flex;flex:none;flex-direction:column;gap:16px;width:288px;padding:18px 16px 28px;overflow-y:auto;border-left:1px solid var(--line);background:var(--side)}
+.side{display:flex;flex:none;flex-direction:column;width:288px;min-height:0;border-left:1px solid var(--line);background:var(--side)}.side[hidden],.ai[hidden]{display:none}.side:has(.ai:not([hidden])){width:360px}
+.side [role=tablist]{display:flex;flex:none;padding:0 10px;border-bottom:1px solid var(--line)}.side button[role=tab]{height:36px;padding:0 14px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none}.side button[role=tab][aria-selected=true]{border-color:var(--link);color:var(--link);font-weight:600}
+.panel{display:flex;flex:1;flex-direction:column;gap:16px;padding:18px 16px 28px;overflow-y:auto}
 .panel section{display:grid;gap:6px}.panel h3{margin:0;font-size:13px;font-weight:600}
 .panel label,dialog label{display:grid;gap:6px;font-weight:600}.panel label>*,dialog label>*{font-weight:400!important}
 .panel button.dropzone{flex-direction:column;height:104px;border:1px dashed var(--edge);background:none;color:var(--sub)}
@@ -92,9 +94,10 @@ dialog .posts .go{flex:1;flex-direction:column;align-items:flex-start;gap:2px;he
 dialog h3{margin:0;font-size:13px}.licenses{flex:1;overflow-y:auto}.licenses summary{padding:6px 0}.licenses pre{margin:0 0 10px;padding:10px;font-size:11px;white-space:pre-wrap;background:var(--soft);user-select:text}
 
 /* 창이 좁으면 리본에서 다른 곳에도 있는 그룹부터 숨긴다: 모두 선택, 삽입(삽입 탭), 클립보드 */
-@media(max-width:1265px){.group.less1{display:none}}
-@media(max-width:1200px){.group.less2{display:none}}
-@media(max-width:1000px){.group.less3{display:none}.ribbon button.big{min-width:50px;padding:0 3px}}
+@media(max-width:1335px){.group.less1{display:none}}
+@media(max-width:1270px){.group.less2{display:none}}
+@media(max-width:1070px){.ribbon button.big{min-width:46px;padding:0 3px}.group{padding:0 2px}.ribbon .gallery button.style{min-width:62px;padding:0 5px}.ribbon .tools button.combo{width:116px}}
+@media(max-width:1000px){.group.less3{display:none}}
 
 .tooltip{position:fixed;word-break:keep-all;inset:auto;margin:0;max-width:300px;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--pop);color:var(--text);box-shadow:0 4px 14px #0004;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
 .tooltip b{display:block;font-weight:600}.tooltip span{color:var(--sub)}
@@ -103,3 +106,21 @@ dialog label.check{display:flex;align-items:center;gap:8px;font-weight:400}dialo
 dialog.welcome{width:560px}.welcome ol{margin:0;padding-left:20px;line-height:1.9}.welcome ol button{height:26px;margin:0 0 4px;padding:0 10px;font-size:12px}
 .steps{display:flex;gap:6px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--line)}.steps i.on{background:var(--accent)}
 .message{display:flex;align-items:flex-start;gap:14px;user-select:text}.message>.icon{flex:none;color:var(--link)}.message.bad>.icon{color:var(--danger)}.message p{overflow-wrap:anywhere}
+.side button.square.go,.side button.square.go:hover:not(:disabled){border-color:transparent;background:var(--accent);color:var(--onAccent)}.side button.danger{color:var(--danger)}
+:is(.side,dialog) button.link,:is(.side,dialog) button.link:hover:not(:disabled){display:inline;height:auto;padding:0;border:0;background:none;color:var(--link);white-space:normal;text-align:left;text-decoration:underline}
+.ai{display:flex;flex:1;flex-direction:column;min-height:0}.ai .empty{display:grid;margin:auto;justify-items:center;gap:10px;padding:24px;text-align:center;line-height:1.6}.ai .empty p{margin:0}.ai .empty .icon{color:var(--link)}
+.ai .bar{align-items:center;gap:4px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);font-size:12px}.ai .bar .clip{flex:1}.ai .bar button{height:26px;font-size:12px}
+.log{display:flex;flex:1;flex-direction:column;gap:14px;min-height:80px;padding:14px;overflow-y:auto;line-height:1.65;overflow-wrap:anywhere;user-select:text}.log p{margin:0}
+.mine{align-self:flex-end;max-width:92%;padding:8px 12px;border-radius:var(--rl);background:var(--sel);color:var(--onSel);white-space:pre-wrap}.mine small{display:block;opacity:.75}
+.answer{display:grid;gap:8px}.answer>*{min-width:0}.answer :is(h4,blockquote,pre,ul,ol,hr){margin:0}.answer :is(ul,ol){padding-left:20px}.answer li.nest{list-style:none}.answer blockquote{padding-left:10px;border-left:3px solid var(--edge)}.answer pre{padding:8px;overflow-x:auto;border-radius:var(--r);background:var(--soft);font-size:12px}
+.draft{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--edge);border-radius:var(--r);background:var(--surface)}.draft>*{min-width:0}
+.uses{display:flex;flex-wrap:wrap;gap:4px}.uses button,.trouble button,.log p button:not(.link),.quick button,.suggest li button{height:26px!important;padding:0 9px!important;font-size:12px!important}
+.trouble{display:grid;gap:8px;padding:8px 12px;border-left:4px solid var(--danger);background:var(--soft)}.trouble div{display:flex;gap:4px}.trouble div:empty{display:none}
+.answer .thinking,.thinking{animation:think 1.4s ease-in-out infinite alternate}@keyframes think{from{opacity:.5}}@media(prefers-reduced-motion:reduce){.thinking{animation:none}}
+.done{margin:0;padding:6px 14px;background:var(--soft);font-size:12px}.quick{display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0;border-top:1px solid var(--line)}
+.ai form{display:grid;gap:6px;padding:8px 12px 12px}.ai form p{margin:0;font-size:12px}.ai form label{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12px;white-space:nowrap}.ai form select{min-height:26px;padding:2px 6px}
+.ask{display:flex;align-items:flex-end;gap:6px}.ask textarea{field-sizing:content;max-height:180px;resize:none!important}
+.answer.suggest ul{display:grid;gap:10px;padding:0;list-style:none}.suggest li{display:flex;align-items:flex-start;gap:8px}.suggest li div{flex:1;min-width:0}.suggest small{display:block;font-size:11px}
+dialog.ai-setup{width:560px;overflow-y:auto}.ai-setup ol{margin:0;padding-left:20px;line-height:1.8}.terms{display:grid;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--soft)}
+/* 창이 좁으면 AI 창은 본문 위에 겹친다 */
+@media(max-width:1000px){.body{position:relative}.side:has(.ai:not([hidden])){position:absolute;z-index:5;inset:0 0 0 auto;box-shadow:-8px 0 24px #0003}}

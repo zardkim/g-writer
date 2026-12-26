@@ -1,6 +1,6 @@
 {
   "name": "g-writer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Ghost 블로그에 글을 쓰고 발행하는 Windows·Mac 앱",
   "author": "nuricom",
   "license": "MIT",
@@ -18,6 +18,7 @@
     "start": "npm run build && electron ."
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@tryghost/koenig-lexical": "2.5.5",
     "@types/node": "24.19.5",
     "@types/react": "18.3.33",
@@ -26,6 +27,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.1",
     "esbuild": "0.28.2",
+    "marked": "18.4.4",
     "playwright-core": "1.64.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",

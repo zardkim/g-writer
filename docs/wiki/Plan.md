@@ -287,7 +287,7 @@ Windows Live Writer는 Open Live Writer라는 오픈소스(MIT)로 이어졌다.
 - 마크다운 파일 가져오기와 내보내기
 - 맞춤법 검사
 - 자주 쓰는 글 틀 저장
-- AI 대화창: [AI 기능 계획서](AI-Plan)
+- AI 대화창: [AI 기능 계획서](AI-Plan) (0.4.0에서 완료)
 
 ### 테스트
 

@@ -65,6 +65,10 @@ jobs:
       - run: npm run build
       - name: 앱 조작 시험 (블로그 연결 전까지)
         run: SHOTS="$RUNNER_TEMP/shots" node tests/e2e/app.ts
+      # Mac 실행기에서는 키체인이 허용 여부를 묻는 창을 띄울 수 있어 Windows에서만 한다
+      - name: AI 창 시험 (가짜 서버)
+        if: matrix.name == 'windows'
+        run: SHOTS="$RUNNER_TEMP/shots" node tests/e2e/ai.ts
       - run: npx electron-builder ${{ matrix.args }} --publish never
       - name: 설치, 실행, 업데이트 교체, 제거 확인 (Windows)
         if: matrix.name == 'windows'

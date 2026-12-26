@@ -52,7 +52,7 @@ const menu = async (name: string) => { await button('파일').first().click(); a
 const fits = async () => {
   const size = (w?: number) => app.evaluate(({ BrowserWindow }, w) => { const b = BrowserWindow.getAllWindows()[0]!; const [now, h] = b.getSize(); b.setSize(w ?? b.getMinimumSize()[0]!, h!); return now! }, w)
   const start = await size(1400)
-  for (const w of [1400, 1280, 1266, 1201, 1100, 1001, undefined]) {
+  for (const w of [1400, 1336, 1280, 1271, 1201, 1100, 1071, 1001, undefined]) {
     await size(w)
     await page.waitForTimeout(150)
     const names = ['홈', '삽입', '블로그 계정', 'Home', 'Insert', 'Blog account']

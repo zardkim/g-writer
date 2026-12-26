@@ -12,6 +12,7 @@ const P = {
   tag: 'M4 4h8l8 8-8 8-8-8zM8 8h.01', publish: 'M4 5h12v14H4zM7 9h6M7 12h3M21 8v8M21 8l-3 3M12 16h9', draft: 'M6 3h8l5 5v13H6zM14 3v5h5M12.500 18v-6M10 14.500l2.500-2.500 2.500 2.500', down: 'M7 10l5 5 5-5', quit: 'M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0',
   web: 'M3.500 12a8.500 8.500 0 1 0 17 0 8.500 8.500 0 1 0-17 0M3.500 12h17M12 3.500c-5 5-5 12 0 17M12 3.500c5 5 5 12 0 17', download: 'M12 4v11M7.500 10.500L12 15l4.500-4.500M4 15v4h16v-4', send: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M4 15v4h16v-4', admin: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   refresh: 'M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500', close: 'M6 6l12 12M18 6L6 18', remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', theme: 'M12 3.500a8.500 8.500 0 1 0 0 17zM12 3.500a8.500 8.500 0 0 1 0 17',
+  ai: 'M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM18.500 15.500v5M16 18h5', stop: 'M7 7h10v10H7z',
 }
 export type IconName = keyof typeof P
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

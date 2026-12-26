@@ -1,0 +1,288 @@
+// AI 창을 가짜 Claude 서버로 시험한다. 비용이 들지 않고 인터넷도 쓰지 않는다
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, type ElectronApplication, type Page } from 'playwright-core'
+
+const shots = process.env.SHOTS ?? ''
+const work = await mkdtemp(join(tmpdir(), 'g-writer-ai-'))
+const folder = join(work, 'posts')
+const KEY = 'sk-ant-api03-test_KEY-0123456789'
+await mkdir(join(work, 'profile'))
+await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: 'ko', welcomed: true, autoUpdate: false } }))
+
+// ---- 가짜 Claude ----
+type Body = { model: string; system: string; messages: { role: string; content: string }[]; fallbacks?: string; output_config: { format?: object } }
+const calls: { url: string; key: unknown; body?: Body }[] = []
+/** 다음 답. hold면 풀어 줄 때까지 끝내지 않는다 */
+let reply: { text: string; stop?: string; hold?: boolean; cutLine?: boolean; status?: number } = { text: '' }
+let release = () => {}
+let closed = 0
+const server = createServer(async (q, r) => {
+  let raw = ''
+  for await (const c of q) raw += c
+  calls.push({ url: q.url!, key: q.headers.authorization?.replace('Bearer ', ''), ...(raw ? { body: JSON.parse(raw) as Body } : {}) })
+  const json = (status: number, x: object) => { r.writeHead(status, { 'content-type': 'application/json', 'x-should-retry': 'false' }); r.end(JSON.stringify(x)) }
+  if (q.headers.authorization !== `Bearer ${KEY}`) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })
+  if (q.url!.startsWith('/v1/models')) return json(200, { data: [], has_more: false, first_id: null, last_id: null })
+  if (reply.status) return json(reply.status, { type: 'error', error: { type: 'billing_error', message: 'Your credit balance is too low' } })
+  await stream(r, reply)
+})
+async function stream(r: ServerResponse, a: typeof reply) {
+  const send = (type: string, x: object) => r.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...x })}\n\n`)
+  r.on('close', () => { if (!r.writableEnded) closed++ })
+  r.writeHead(200, { 'content-type': 'text/event-stream' })
+  send('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
+  send('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } })
+  send('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'c2ln' } })
+  send('content_block_stop', { index: 0 })
+  send('content_block_start', { index: 1, content_block: { type: 'text', text: '' } })
+  for (const s of a.text.match(/[\s\S]{1,7}/g) ?? []) { send('content_block_delta', { index: 1, delta: { type: 'text_delta', text: s } }); await new Promise((ok) => setTimeout(ok, 5)) }
+  if (a.hold) await new Promise<void>((ok) => { release = ok; r.on('close', ok) })
+  if (r.destroyed) return
+  if (a.cutLine) return void r.destroy()
+  send('content_block_stop', { index: 1 })
+  send('message_delta', { delta: { stop_reason: a.stop ?? 'end_turn', stop_sequence: null }, usage: { output_tokens: 500 } })
+  send('message_stop', {})
+  r.end()
+}
+await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+const messages = () => calls.filter((c) => c.url.startsWith('/v1/messages'))
+
+// ---- 앱 ----
+const errors: string[] = []
+let app: ElectronApplication
+let page: Page
+let stop = async () => {}
+async function launch() {
+  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_AI: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ANTHROPIC_API_KEY: 'sk-ant-other', ANTHROPIC_BASE_URL: 'http://127.0.0.1:1' } })
+  stop = () => app.close().catch(() => {})
+  page = await app.firstWindow()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  await body().waitFor()
+}
+const body = () => page.locator('.paper [contenteditable=true]').first()
+const ai = () => page.locator('.ai')
+const press = (name: string) => ai().getByRole('button', { name, exact: true }).click()
+const tips = async (where: string) => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#root :is(button,input:not([type=file]),select,textarea,summary,[role=tab])')].filter((e) => (!e.closest('.paper') || e.matches('.title')) && !e.closest('[data-tip]')).map((e) => e.outerHTML.slice(0, 120))), [], where)
+const shot = async (n: string) => { if (n !== '실패') await tips(n); if (shots) await page.screenshot({ path: join(shots, `ai-${n}.png`) }) }
+const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); try { await f() } catch (e) { await shot('실패').catch(() => {}); console.log(`✖ ${name}\n`, errors.slice(0, 5), calls.slice(-3).map((c) => [c.url, c.key])); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`) }
+const input = () => ai().getByRole('textbox', { name: 'AI에 물어보기' })
+const idle = () => ai().getByRole('button', { name: '보내기' }).waitFor()
+const question = async (q: string, a: typeof reply) => { reply = a; const n = messages().length; await input().fill(q); await input().press('Enter'); while (messages().length === n) await page.waitForTimeout(10); if (!a.hold) await idle() }
+const text = () => body().innerText().then((s) => s.replace(/\n+/g, '\n').trim())
+const saved = () => page.locator('.status').getByText('저장됨', { exact: true }).waitFor()
+const undo = () => page.getByRole('button', { name: /^실행 취소/ }).click()
+const select = async (n: number) => { await body().locator('p,h2').nth(n).click({ clickCount: 3 }); await page.waitForTimeout(250) }
+const posts = async () => (await readdir(folder)).sort()
+
+try {
+  await launch()
+  await step('동의하고 연결하기 전에는 아무것도 보내지 않는다', async () => {
+    await page.locator('.ribbon').getByRole('button', { name: 'AI', exact: true }).click()
+    await ai().getByText('연결하기 전에는').waitFor()
+    await shot('1-연결 전')
+    await press('AI 설정')
+    const d = page.getByRole('dialog', { name: 'AI 설정' })
+    await d.getByLabel('Claude API 키').fill('sk-ant-wrong')
+    assert.ok(await d.getByRole('button', { name: '연결', exact: true }).isDisabled())
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    assert.equal(calls.length, 0)
+    await d.getByLabel('위 내용을 Anthropic에').check()
+    await shot('2-동의')
+    await d.getByRole('button', { name: '연결', exact: true }).click()
+    const bad = page.getByRole('alertdialog', { name: 'AI에 연결하지 못했습니다' })
+    await bad.getByText('API 키가 맞지 않습니다').waitFor()
+    await bad.getByRole('button', { name: '다시 입력' }).click()
+    await d.getByLabel('Claude API 키').fill(KEY)
+    await d.getByRole('button', { name: '연결', exact: true }).click()
+    await page.getByRole('alertdialog', { name: 'AI에 연결했습니다' }).getByRole('button', { name: '확인' }).click()
+    assert.equal(messages().length, 0)
+    assert.ok(!(await readFile(join(work, 'profile', 'config.json'), 'utf8')).includes('sk-ant'))
+    assert.ok(!JSON.stringify(await page.evaluate(() => window.gw.state())).includes('sk-ant'))
+  })
+  await step('저장하지 않은 새 글에서 묻고 답을 받는다', async () => {
+    await page.getByLabel('제목', { exact: true }).fill('AI 시험')
+    await question('무엇을 쓸까?', { text: '**여행** 이야기를 써 보세요.\n\n<draft>\n## 첫날\n\n바다를 *봤다*.\n\n- 하나\n- 둘\n</draft>\n<img src=x onerror=alert(1)>', hold: true })
+    await ai().getByText('바다를').waitFor()
+    assert.equal(await ai().getByRole('button', { name: '아래에 넣기' }).count(), 0) // 다 받기 전에는 넣을 수 없다
+    await shot('3-받는 중')
+    release()
+    await idle()
+    const { body: b, key } = messages()[0]!
+    assert.deepEqual([key, b!.model, b!.fallbacks, b!.messages.length], [KEY, 'claude-sonnet-5-6', 'default', 1])
+    assert.match(b!.messages[0]!.content, /<post>\n# AI 시험[\s\S]*무엇을 쓸까\?$/)
+    assert.equal(await ai().locator('img').count(), 0)
+    await ai().getByText(/1,500토큰 · 예상 \$0\.0070/).waitFor()
+    const [id] = await posts()
+    assert.ok(existsSync(join(folder, id!, 'post.json')) && existsSync(join(folder, id!, 'chat.json')))
+    await press('아래에 넣기')
+    assert.equal(await text(), '첫날\n바다를 봤다.\n하나\n둘')
+    await shot('4-넣은 뒤')
+    await undo()
+    await page.waitForTimeout(100)
+    assert.equal(await text(), '')
+  })
+  await step('선택한 글을 바꾸고 한 번에 되돌린다', async () => {
+    await body().click()
+    await page.keyboard.type('첫 문단은 그대로 둔다.')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('둘째 문단은 고친다.')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('끝')
+    const before = await text()
+    await select(1)
+    reply = { text: '다듬었습니다.\n<draft>\n둘째 문단을 **고쳤다**.\n</draft>' }
+    await shot('5-선택')
+    await press('다듬기')
+    await ai().getByRole('button', { name: '선택한 글 바꾸기' }).waitFor()
+    assert.match(messages().at(-1)!.body!.messages.at(-1)!.content, /^<selection>\n둘째 문단은 고친다\.\n<\/selection>/)
+    assert.deepEqual(messages().at(-1)!.body!.messages[0], messages()[0]!.body!.messages[0]) // 앞의 대화는 그대로다
+    await shot('5-답')
+    await press('선택한 글 바꾸기')
+    assert.equal(await text(), '첫 문단은 그대로 둔다.\n둘째 문단을 고쳤다.\n끝')
+    assert.equal(await body().locator('strong').innerText(), '고쳤다')
+    await undo()
+    await page.waitForTimeout(200)
+    assert.equal(await text(), before)
+    // 방금 친 글자는 되돌리지 않는다
+    await body().locator('p').nth(2).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('말')
+    await ai().getByRole('button', { name: '아래에 넣기' }).last().click()
+    await undo()
+    await page.waitForTimeout(200)
+    assert.equal(await text(), `${before}말`)
+  })
+  await step('질문한 뒤에 고친 부분과 잘린 답으로는 바꾸지 못한다', async () => {
+    const replace = ai().getByRole('button', { name: '선택한 글 바꾸기' })
+    await replace.waitFor() // 되돌렸으므로 다시 바꿀 수 있다
+    await body().locator('p').nth(1).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.type('새 ')
+    await replace.waitFor({ state: 'detached' })
+    await select(0)
+    await question('다시 써줘', { text: '<draft>\n잘린 글', stop: 'max_tokens' })
+    await ai().getByText('여기서 잘렸습니다').waitFor()
+    assert.equal(await replace.count(), 0)
+    reply = { text: '나머지' }
+    await press('이어서 쓰기')
+    await ai().getByText('나머지').waitFor()
+    await idle()
+  })
+  await step('선택한 부분의 앞뒤를 잘라 보내고, 가운데만 바꾼다', async () => {
+    await body().locator('p').nth(0).click()
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight')
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowRight')
+    await page.waitForTimeout(250)
+    await question('바꿔줘', { text: '<draft>단락</draft>' })
+    assert.match(messages().at(-1)!.body!.messages.at(-1)!.content, /^<selection>\n문단\n<\/selection>/)
+    await press('선택한 글 바꾸기')
+    assert.match(await text(), /^첫 단락은 그대로 둔다\.\n/)
+    await undo()
+  })
+  await step('오류, 거절, 끊김, 멈추기', async () => {
+    await question('돈', { text: '', status: 402 })
+    await ai().getByText('API 크레딧이 부족합니다').waitFor()
+    await ai().getByRole('button', { name: '충전 페이지 열기' }).waitFor()
+    await shot('6-오류')
+    const asked = messages().at(-1)!.body!.messages
+    reply = { text: '반쯤 받은 답', cutLine: true }
+    await press('다시 시도')
+    await ai().getByText('연결이 끊겼습니다').waitFor()
+    assert.deepEqual(messages().at(-1)!.body!.messages, asked)
+    await ai().getByText('반쯤 받은 답').waitFor()
+    await question('거절', { text: '일부', stop: 'refusal' })
+    await ai().getByText('이 질문에는 답하지 않았습니다').waitFor()
+    assert.equal(await ai().getByText('일부', { exact: true }).count(), 0)
+    const n = closed
+    await question('멈춤', { text: '여기까지', hold: true })
+    await ai().getByText('여기까지').waitFor()
+    await press('멈추기')
+    await ai().getByText('멈췄습니다').waitFor()
+    await page.waitForTimeout(100)
+    assert.equal(closed, n + 1) // 서버와의 연결도 끊는다
+  })
+  await step('제목과 글 정보를 제안받아 항목마다 적용한다', async () => {
+    reply = { text: JSON.stringify({ titles: ['바다의 첫날', '둘', '셋'], excerpt: '요약입니다', tags: ['여행', '바다'], metaTitle: '검색 제목', metaDescription: '검색 설명' }) }
+    await press('제목·글 정보')
+    await ai().getByRole('button', { name: '제목 적용' }).first().click()
+    await press('태그 적용')
+    await press('요약문 적용')
+    await shot('7-글 정보')
+    assert.ok(messages().at(-1)!.body!.output_config.format)
+    assert.equal(await page.getByLabel('제목', { exact: true }).inputValue(), '바다의 첫날')
+    await saved()
+    const p = JSON.parse(await readFile(join(folder, (await posts())[0]!, 'post.json'), 'utf8')) as { excerpt: string; metaTitle: string; tags: { name: string }[] }
+    assert.deepEqual([p.excerpt, p.metaTitle, p.tags.map((t) => t.name)], ['요약입니다', '', ['여행', '바다']])
+  })
+  await step('답을 받는 중에 다른 글을 열어도 섞이지 않는다', async () => {
+    await question('늦은 답', { text: '늦게 온 답', hold: true })
+    await page.getByRole('button', { name: /^새 글/ }).first().click()
+    await page.waitForTimeout(300)
+    assert.equal(await ai().getByText('늦게 온 답').count(), 0)
+    release()
+    await page.waitForTimeout(200)
+    await question('새 글 질문', { text: '새 글의 답' })
+    assert.equal(messages().at(-1)!.body!.messages.length, 1)
+    assert.equal(await ai().getByText('늦게 온 답').count(), 0)
+    await page.getByRole('button', { name: '파일' }).first().click()
+    await page.getByRole('menuitem', { name: /바다의 첫날/ }).click()
+    await ai().getByText('늦게 온 답').waitFor()
+    assert.equal(await ai().getByText('새 글의 답').count(), 0)
+  })
+  await step('받는 중에 닫으면 받은 데까지 남고, 다시 켜면 이어진다', async () => {
+    await question('닫기', { text: '닫기 전 답', hold: true })
+    await ai().getByText('닫기 전 답').waitFor()
+    await app.close()
+    await launch()
+    await ai().getByText('닫기 전 답').waitFor()
+    assert.equal(await ai().getByRole('button', { name: '선택한 글 바꾸기' }).count(), 0)
+    await question('이어서', { text: '이어진 답' })
+    assert.match(JSON.stringify(messages().at(-1)!.body!.messages), /닫기 전 답/)
+    assert.equal(messages().at(-1)!.key, KEY)
+  })
+  await step('좁은 창, 새 대화, 영어, 끄기', async () => {
+    await app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]!; b.setSize(b.getMinimumSize()[0]!, b.getSize()[1]!) })
+    await page.waitForTimeout(250)
+    await shot('8-좁은 창')
+    await press('새 대화')
+    await press('기록을 지우고 새 대화')
+    await ai().getByText('글에 대해 묻거나').waitFor()
+    await page.evaluate(() => window.gw.setSettings({ language: 'en' }))
+    await app.close()
+    await launch()
+    reply = { text: 'Hello' }
+    await ai().getByRole('textbox', { name: 'Ask the AI' }).fill('hi')
+    await page.keyboard.press('Enter')
+    await ai().getByRole('button', { name: 'Insert below' }).waitFor()
+    assert.ok(!/[가-힣]/.test(await page.evaluate(() => [...document.querySelectorAll('.ai .bar,.ai .quick,.ai form label,.ai .uses')].map((e) => (e as HTMLElement).innerText).join())))
+    await shot('9-영어')
+    await ai().getByRole('button', { name: 'AI settings' }).click()
+    const d = page.getByRole('dialog', { name: 'AI settings' })
+    await shot('10-설정')
+    await d.getByLabel('Tone').fill('Friendly')
+    await d.getByLabel('Use AI').click()
+    await ai().waitFor({ state: 'detached' })
+    await d.getByRole('button', { name: 'Close', exact: true }).last().click()
+    assert.equal(await page.locator('.ribbon').getByRole('button', { name: 'AI', exact: true }).count(), 0)
+    const n = calls.length
+    await assert.rejects(page.evaluate(() => window.gw.aiSend('2026-01-01-000000000000', { text: 'x', scope: 'none', material: '', title: '' })))
+    assert.equal(calls.length, n)
+  })
+  assert.deepEqual(errors, [])
+  console.log('AI 시험을 모두 통과했습니다')
+} finally {
+  await stop()
+  server.closeAllConnections()
+  server.close()
+  await rm(work, { recursive: true, force: true })
+}

@@ -21,13 +21,17 @@ API 키는 메인에만 있습니다. 화면에는 넘기지 않습니다.
 | `src/main/ghost.ts` | 토큰 발급과 Admin API 요청 |
 | `src/main/publisher.ts` | 파일 올리기, 글 보내기, 충돌 확인 |
 | `src/main/update.ts` | 새 버전 확인, 내려받기, 교체 |
+| `src/main/ai.ts` | 글마다의 AI 대화: 기록, 다시 보낼 내용, 멈추기 |
+| `src/main/ai-claude.ts` | Claude 요청, 오류 구분, 금액 계산 |
 | `src/main/replace.ts` | 임시 파일에 쓰고 바꿔치기 |
 | `src/preload/preload.ts` | 화면에 내어 주는 명령의 목록 |
 | `src/renderer/App.tsx` | 전체 화면, 파일 메뉴, 리본 |
 | `src/renderer/Panel.tsx` | 글 속성 띠와 오른쪽 창 |
+| `src/renderer/AiPanel.tsx` | AI 대화 창과 AI 설정 |
 | `src/renderer/dialogs.tsx` | 연결 마법사, 옵션, 글 목록 등의 창 |
 | `src/renderer/Tooltip.tsx` | 툴팁 |
 | `src/renderer/koenig.ts` | 리본과 편집기 연결 |
+| `src/shared/markdown.ts` | 마크다운과 편집기 형식의 변환 |
 | `src/shared` | 형식, 테마 색, 번역 |
 
 명령을 추가할 때는 `src/shared/api.ts`의 `Api`, `preload.ts`의 목록, `main.ts`의 구현을 함께 고칩니다.
@@ -39,6 +43,7 @@ DB를 쓰지 않습니다. 글 하나가 폴더 하나입니다.
 ```
 문서/g-writer/2026-12-26-<id>/
 ├─ post.json   제목, 본문(Lexical), 태그, 설정, Ghost 글 ID, updated_at
+├─ chat.json   AI와 나눈 대화. 블로그로 보내지 않음
 └─ media/      넣은 사진과 파일의 원본
 ```
 
@@ -52,6 +57,14 @@ DB를 쓰지 않습니다. 글 하나가 폴더 하나입니다.
 4. 글을 만들거나 고치고, 받은 글 ID와 `updated_at`을 저장합니다.
 
 응답을 받지 못하면 글이 두 번 만들어질 수 있습니다. 그래서 다음에 보내기 전에 제목과 본문이 같은 글이 이미 생겼는지 확인합니다.
+
+## AI
+
+- 요청은 메인에서만 합니다. 답은 받는 대로 `chat` 채널로 화면에 보냅니다.
+- 다시 보내는 대화는 질문과 답의 글자뿐이고, 뒤에만 덧붙입니다. 그래야 앞부분에 캐시를 쓸 수 있습니다. 생각(thinking) 블록은 보내지 않습니다.
+- 글은 지난번에 보낸 것과 다를 때만 새 질문에 붙입니다. 실패하거나 거절된 질문은 다음 요청에서 뺍니다.
+- AI가 글에 넣을 부분은 `<draft>` 안에 쓰게 합니다. 화면은 그 부분에만 넣기 단추를 붙입니다.
+- 선택한 글 바꾸기는 질문할 때의 선택을 기억해 두고, 그 글자가 그대로일 때만 합니다. 잘리거나 멈춘 답으로는 바꾸지 못합니다.
 
 ## 업데이트
 

@@ -16,7 +16,7 @@ export function Panel({ content, onChange, onImage }: { content: Content; onChan
     if (f) onImage(f)
   }
   return (
-    <aside className="panel" aria-label={t('글 설정')}>
+    <div className="panel" role="group" aria-label={t('글 설정')}>
       <section>
         <h3>{t('대표 이미지')}</h3>
         <input ref={pick} type="file" hidden accept={IMAGE_ACCEPT} data-testid="feature-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImage(f); e.target.value = '' }} />
@@ -28,7 +28,7 @@ export function Panel({ content, onChange, onImage }: { content: Content; onChan
       <label data-tip={t('요약문\n글 목록에 나오는 짧은 소개입니다')}>{t('요약문')}<textarea rows={3} value={content.excerpt} maxLength={300} onChange={(e) => onChange({ excerpt: e.target.value })} /></label>
       <label data-tip={t('검색용 제목\n검색 결과에 나오는 제목입니다. 비워 두면 글 제목을 씁니다')}>{t('검색용 제목')}<input value={content.metaTitle} maxLength={300} placeholder={content.title} onChange={(e) => onChange({ metaTitle: e.target.value })} /></label>
       <label data-tip={t('검색용 설명\n검색 결과에서 제목 아래에 나오는 글입니다')}>{t('검색용 설명')}<textarea rows={3} value={content.metaDescription} maxLength={500} onChange={(e) => onChange({ metaDescription: e.target.value })} /></label>
-    </aside>
+    </div>
   )
 }
 

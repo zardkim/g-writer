@@ -19,12 +19,12 @@ npm start
 | 명령 | 내용 | 필요한 것 |
 |---|---|---|
 | `npm run typecheck` | 형식 검사 | |
-| `npm test` | 저장, 토큰, 오류 처리, 번역 누락 | |
+| `npm test` | 저장, 토큰, 오류 처리, AI 대화, 번역 누락 | |
 | `npm run test:ghost` | 시험용 Ghost에 발행하고 수정 | Docker |
-| `npm run test:app` | 앱을 띄워 작성부터 발행까지 조작 | Docker |
+| `npm run test:app` | 앱을 띄워 작성부터 발행까지, 가짜 서버로 AI 창을 조작 | Docker |
 | `./build.sh` | 위의 시험을 모두 하고 Windows 파일 만들기 | Docker |
 
-시험용 Ghost는 Docker로 띄웠다가 지웁니다. 실제 블로그에는 연결하지 않습니다.
+시험용 Ghost는 Docker로 띄웠다가 지웁니다. 실제 블로그에는 연결하지 않습니다. AI 시험도 이 컴퓨터의 가짜 서버만 쓰므로 비용이 들지 않습니다. 실제 Claude API는 자기 키를 넣은 앱에서 직접 확인합니다.
 
 `scripts/e2e.sh <폴더>`로 실행하면 시험 중의 화면을 그 폴더에 저장합니다.
 

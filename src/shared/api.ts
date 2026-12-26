@@ -1,4 +1,6 @@
 // 메인 프로세스와 화면이 함께 쓰는 형식
+import type { AiAsk, AiModel, ChatView, Suggested } from './ai.ts'
+
 export type Tag = { id?: string; name: string }
 export type Visibility = 'public' | 'members' | 'paid' | 'tiers'
 /** 사용자가 고치는 내용. 화면이 이것만 저장을 요청한다 */
@@ -34,7 +36,7 @@ export type Summary = { id: string; title: string; savedAt: string; status: Remo
 export type RemoteSummary = { id: string; title: string; status: Remote['status']; updatedAt: string; tags: string[]; localId?: string }
 
 export type Lang = 'ko' | 'en'
-export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string; autoUpdate: boolean; /** 처음 켰을 때의 연결 마법사를 마쳤다 */ welcomed: boolean }
+export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string; autoUpdate: boolean; /** 처음 켰을 때의 연결 마법사를 마쳤다 */ welcomed: boolean; /** 오른쪽 창의 탭 */ side: 'info' | 'ai'; /** AI 기능을 보인다 */ ai: boolean; aiModel: AiModel; aiTone: string }
 export type Blog = { url: string; title: string; version: string }
 export type UpdateView = {
   current: string
@@ -44,7 +46,7 @@ export type UpdateView = {
   /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
   manual: boolean
 }
-export type State = { update: UpdateView; settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
+export type State = { update: UpdateView; /** AI API 키가 있다 */ aiReady: boolean; settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
 
 export type SendMode = 'draft' | 'publish'
 export type SendResult =
@@ -56,7 +58,7 @@ export type SendResult =
 export type Resolve = 'overwrite' | 'new'
 export type Added = { url: string; name: string }
 export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll'
-export type Outside = 'post' | 'admin' | 'folder'
+export type Outside = 'post' | 'admin' | 'folder' | 'aiKeys' | 'aiBilling' | 'aiPolicy'
 
 export type License = { name: string; version: string; license: string; text: string }
 
@@ -83,6 +85,19 @@ export type Api = {
   /** 연결하기 전에 그 블로그의 API 키 화면을 연다 */
   openKeys(url: string): Promise<void>
   licenses(): Promise<License[]>
+  /** 키를 확인하고 암호화해 저장한다 */
+  aiConnect(key: string): Promise<State>
+  aiDisconnect(): Promise<State>
+  aiChat(id: string): Promise<ChatView>
+  /** 답을 다 받으면 끝난다. 받는 내용은 onChat으로 온다 */
+  aiSend(id: string, ask: AiAsk): Promise<void>
+  aiStop(id: string): Promise<void>
+  aiClear(id: string): Promise<void>
+  /** 모든 글의 대화 기록을 지운다 */
+  aiForget(): Promise<void>
+  aiSuggest(title: string, post: string, tags: string[]): Promise<Suggested>
+  /** 답에 있는 링크를 브라우저로 연다 */
+  openLink(url: string): Promise<void>
   checkUpdate(): Promise<void>
   /** 새 버전을 받아 설치하고 다시 켠다. 스스로 바꿀 수 없으면 내려받는 페이지를 연다 */
   runUpdate(): Promise<void>
@@ -98,6 +113,7 @@ export type Bridge = Api & {
   addFile(postId: string, file: File): Promise<Added>
   onCommand(listener: (c: Command) => void): () => void
   onUpdate(listener: (u: UpdateView) => void): () => void
+  onChat(listener: (id: string, c: ChatView) => void): () => void
 }
 
 export const MEDIA = 'gwmedia'

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { plainLexical, type Content, type EditCommand, type PostView, type Resolve, type SendMode, type SendResult, type Settings, type State, type Summary, type Tag } from '../shared/api.ts'
 import { getLang, m, setLang, t } from '../shared/i18n.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
+import { AiDialog, AiPanel } from './AiPanel.tsx'
 import { AboutDialog, ConflictDialog, ConnectDialog, OpenDialog, OptionsDialog, PublishDialog, UpdateButton, WelcomeDialog } from './dialogs.tsx'
 import { Editor, IMAGE_ACCEPT } from './Editor.tsx'
 import { Icon, Logo, type IconName } from './icons.tsx'
@@ -14,7 +15,7 @@ const mac = window.gw.platform === 'darwin'
 const keys = (k: string) => (mac ? `⌘${k}` : `Ctrl+${k}`)
 const contentOf = (p: PostView): Content => ({ title: p.title, lexical: p.lexical, tags: p.tags, featureImage: p.featureImage, slug: p.slug, excerpt: p.excerpt, metaTitle: p.metaTitle, metaDescription: p.metaDescription, visibility: p.visibility })
 
-type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'options' } | { kind: 'welcome' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
+type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'ai' } | { kind: 'options' } | { kind: 'welcome' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
 type Tab = 'home' | 'insert' | 'blog'
 type SaveState = 'saved' | 'waiting' | 'saving' | 'failed'
 
@@ -218,6 +219,10 @@ export function App({ first, start }: { first: State; start: PostView }) {
   const outside = (what: Parameters<typeof window.gw.openOutside>[0]) => void window.gw.openOutside(what, what === 'folder' ? undefined : post.savedAt ? post.id : undefined).catch((e: unknown) => setNotice({ text: errorText(e), bad: true }))
   const feature = (f: File) => void window.gw.addFile(post.id, f).then((a) => change({ featureImage: a.url }), (e: unknown) => setNotice({ text: errorText(e), bad: true }))
 
+  const ai = state.settings.ai
+  const side = !state.settings.panel ? undefined : ai ? state.settings.side : 'info'
+  const toggle = (s: Settings['side']) => set(side === s ? { panel: false } : { panel: true, side: s })
+  const saveNow = useCallback(() => { now.current.changed ||= !now.current.post.savedAt; return flush() }, [flush])
   const save = () => { now.current.changed = true; void flush().catch(() => {}) }
   const publishLabel = sending === 'publish' ? t('발행하는 중…') : live ? t('수정 발행') : t('발행')
 
@@ -247,7 +252,7 @@ export function App({ first, start }: { first: State; start: PostView }) {
           <UpdateButton update={update} disabled={!!sending} onRun={runUpdate} />
         </div>
         <div className="tools" role="tabpanel">
-          {tab === 'home' && <Home ribbon={ribbon} publish={
+          {tab === 'home' && <Home ribbon={ribbon} ai={ai && <Group name="AI"><Big icon="ai" label="AI" on={side === 'ai'} desc={side === 'ai' ? t('오른쪽의 AI 대화 창을 닫습니다') : t('오른쪽에 AI 대화 창을 엽니다. 글을 다듬고 초안과 제목을 받습니다')} onClick={() => toggle('ai')} /></Group>} publish={
             <Group name={t('게시')}>
               <Big icon="publish" label={publishLabel} desc={live ? t('블로그의 글을 지금 내용으로 바꿉니다. 확인 창에서 한 번 더 묻습니다') : t('블로그에 공개합니다. 확인 창에서 한 번 더 묻습니다')} disabled={!!sending} onClick={() => wantSend('publish')} />
               <div className="stack">
@@ -263,7 +268,7 @@ export function App({ first, start }: { first: State; start: PostView }) {
           </>}
         </div>
       </div>
-      {unknown.length === 0 && <Band key={epoch} content={content} tags={tags} open={state.settings.panel} onChange={change} onOpen={() => set({ panel: !state.settings.panel })} />}
+      {unknown.length === 0 && <Band key={epoch} content={content} tags={tags} open={side === 'info'} onChange={change} onOpen={() => toggle('info')} />}
 
       {notice && <div className={`notice${notice.bad ? ' bad' : ''}`} role={notice.bad ? 'alert' : 'status'}><span>{notice.text}</span><button type="button" className="plain square" data-tip={t('알림 닫기')} aria-label={t('알림 닫기')} onClick={() => setNotice(undefined)}><Icon name="close" size={14} /></button></div>}
 
@@ -278,7 +283,11 @@ export function App({ first, start }: { first: State; start: PostView }) {
               <div className="below" onClick={() => ribbon?.focus('bottom')} />
             </div>}
         </main>
-        {state.settings.panel && unknown.length === 0 && <Panel key={epoch} content={content} onChange={change} onImage={feature} />}
+        {unknown.length === 0 && <aside className="side" hidden={!side}>
+          {ai && <div role="tablist" aria-label={t('오른쪽 창')}>{([['info', t('글 설정'), t('대표 이미지, 주소, 요약문, 검색용 정보를 고칩니다')], ['ai', 'AI', t('AI와 대화하면서 글을 고칩니다')]] as const).map(([k, l, d]) => <button key={k} type="button" role="tab" aria-selected={side === k} data-tip={tipOf(l, d)} onClick={() => set({ side: k })}>{l}</button>)}</div>}
+          {side === 'info' && <Panel key={epoch} content={content} onChange={change} onImage={feature} />}
+          {ai && <AiPanel key={`ai${epoch}`} postId={post.id} hidden={side !== 'ai'} content={content} allTags={tags} state={state} ribbon={ribbon} onSave={saveNow} lexical={() => now.current.content.lexical} onChange={change} onSetup={() => setAsk({ kind: 'ai' })} />}
+        </aside>}
       </div>
 
       <footer className="status">
@@ -288,8 +297,9 @@ export function App({ first, start }: { first: State; start: PostView }) {
         <button type="button" className="plain" data-tip={t('블로그 연결\n블로그 주소와 API 키를 넣거나 바꿉니다')} onClick={() => setAsk({ kind: 'connect' })}>{!state.blog ? t('블로그를 연결하세요') : `${state.blog.title} · ${online === undefined ? t('확인 중') : online ? t('연결됨') : t('오프라인')}`}</button>
       </footer>
 
-      {ask?.kind === 'options' && <OptionsDialog state={state} update={update} sending={!!sending} onUpdate={runUpdate} onSet={set} onConnect={() => setAsk({ kind: 'connect' })} onFolder={() => outside('folder')} onClose={() => setAsk(undefined)} />}
+      {ask?.kind === 'options' && <OptionsDialog state={state} update={update} sending={!!sending} onUpdate={runUpdate} onSet={set} onConnect={() => setAsk({ kind: 'connect' })} onAi={() => setAsk({ kind: 'ai' })} onFolder={() => outside('folder')} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'welcome' && <WelcomeDialog state={state} onState={setState} onSet={set} onClose={() => { set({ welcomed: true }); setAsk(undefined); title.current?.focus() }} />}
+      {ask?.kind === 'ai' && <AiDialog state={state} onState={setState} onSet={set} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'about' && <AboutDialog version={state.version} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'connect' && <ConnectDialog state={state} onState={setState} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'open' && <OpenDialog connected={!!state.blog} first={ask.first} current={post.id} onOpen={go} onClose={() => setAsk(undefined)} />}
@@ -343,8 +353,8 @@ function Quick({ icon, label, desc, disabled, onClick }: { icon: IconName; label
 function Group({ name, less, children }: { name: string; less?: 1 | 2 | 3; children: ReactNode }) {
   return <div className={`group${less ? ` less${less}` : ''}`} role="group" aria-label={name}><div>{children}</div><small aria-hidden="true">{name}</small></div>
 }
-function Big({ icon, label, tip, desc, disabled, onClick }: { icon: IconName; label: string; tip?: string; desc: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" className="big" disabled={disabled} data-tip={tipOf(tip ? `${label} (${tip})` : label, desc)} onClick={onClick}><Icon name={icon} size={26} /><span>{label}</span></button>
+function Big({ icon, label, tip, desc, on, disabled, onClick }: { icon: IconName; label: string; tip?: string; desc: string; on?: boolean; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="big" aria-pressed={on} disabled={disabled} data-tip={tipOf(tip ? `${label} (${tip})` : label, desc)} onClick={onClick}><Icon name={icon} size={26} /><span>{label}</span></button>
 }
 function Small({ icon, label, tip, desc, disabled, onClick }: { icon: IconName; label: string; tip?: string; desc: string; disabled?: boolean; onClick: () => void }) {
   return <button type="button" className="small" data-tip={tipOf(tip ? `${label} (${tip})` : label, desc)} disabled={disabled} onClick={onClick}><Icon name={icon} size={16} />{label}</button>
@@ -369,13 +379,14 @@ function Pictures({ ribbon }: { ribbon: Ribbon | undefined }) {
 const FORMATS: [Format, IconName, string, string][][] = [[['bold', 'bold', m('굵게'), m('두껍게 씁니다')], ['italic', 'italic', m('기울임'), m('글자를 기울입니다')], ['underline', 'underline', m('밑줄'), m('글자 아래에 줄을 긋습니다')], ['strikethrough', 'strikethrough', m('취소선'), m('글자 가운데에 줄을 긋습니다')]], [['subscript', 'subscript', m('아래 첨자'), m('H₂O처럼 아래에 작게 씁니다')], ['superscript', 'superscript', m('위 첨자'), m('m²처럼 위에 작게 씁니다')], ['highlight', 'highlight', m('형광펜'), m('글자에 색을 칠해 강조합니다')], ['code', 'code', m('코드 글자'), m('명령이나 코드를 고정폭 글꼴로 씁니다')]]]
 const LISTS: [Block, IconName, string, string][] = [['bullet', 'bullet', m('글머리 목록'), m('점으로 시작하는 목록을 만듭니다')], ['number', 'number', m('번호 목록'), m('번호가 붙는 목록을 만듭니다')], ['quote', 'quote', m('인용'), m('다른 글을 옮겨 적을 때 씁니다')]]
 const STYLES: [Block, string, string][] = [['paragraph', m('본문'), m('보통 글입니다')], ['h2', m('제목 1'), m('글을 나누는 가장 큰 제목입니다')], ['h3', m('제목 2'), m('제목 1 아래의 제목입니다')], ['h4', m('제목 3'), m('가장 작은 제목입니다')]]
-function Home({ ribbon, publish }: { ribbon: Ribbon | undefined; publish: ReactNode }) {
+function Home({ ribbon, publish, ai }: { ribbon: Ribbon | undefined; publish: ReactNode; ai: ReactNode }) {
   const look = useLook(ribbon)
   const off = !ribbon
   const edit = (c: EditCommand) => void window.gw.edit(c)
   return <>
     <Group name={t('클립보드')} less={3}><Big icon="paste" label={t('붙여넣기')} desc={t('복사한 글이나 화면 캡처를 넣습니다')} tip={keys('V')} onClick={() => edit('paste')} /><div className="stack"><Small icon="cut" label={t('잘라내기')} tip={keys('X')} desc={t('선택한 것을 옮기려고 떼어 냅니다')} onClick={() => edit('cut')} /><Small icon="copy" label={t('복사')} tip={keys('C')} desc={t('선택한 것을 복사합니다')} onClick={() => edit('copy')} /></div></Group>
     {publish}
+    {ai}
     <Group name={t('글꼴')}><div className="stack">{FORMATS.map((row, i) => <div key={i}>{row.map(([f, icon, l, d]) => <Toggle key={f} icon={icon} label={t(l)} desc={t(d)} on={look.formats.includes(f)} disabled={off} onClick={() => ribbon?.format(f)} />)}{i === 0 && <Toggle icon="clear" label={t('서식 지우기')} desc={t('선택한 글자의 서식을 모두 없앱니다')} disabled={off} onClick={() => ribbon?.clear()} />}</div>)}</div></Group>
     <Group name={t('단락')}>{LISTS.map(([b, icon, l, d]) => <Toggle key={b} icon={icon} label={t(l)} desc={t(d)} on={look.block === b} disabled={off} onClick={() => ribbon?.block(b)} />)}</Group>
     <Group name={t('HTML 스타일')}><div className="gallery">{STYLES.map(([b, l, d]) => <button key={b} type="button" data-tip={tipOf(t(l), t(d))} className={`style ${b}`} aria-pressed={look.block === b} disabled={off} onClick={() => ribbon?.block(b)}>{t(l)}</button>)}</div></Group>
