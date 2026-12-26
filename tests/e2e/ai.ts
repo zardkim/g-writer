@@ -1,5 +1,6 @@
-// AI 창을 가짜 Claude 서버로 시험한다. 비용이 들지 않고 인터넷도 쓰지 않는다
+// AI 창을 가짜 AI 서버로 시험한다. 비용이 들지 않고 인터넷도 쓰지 않는다
 import assert from 'node:assert/strict'
+import { createSign, generateKeyPairSync } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type ServerResponse } from 'node:http'
@@ -22,9 +23,40 @@ const calls: { url: string; key: unknown; body?: Body }[] = []
 let reply: { text: string; stop?: string; hold?: boolean; cutLine?: boolean; status?: number } = { text: '' }
 let release = () => {}
 let closed = 0
+// ---- 가짜 ChatGPT, OpenAI, Gemini, Ollama ----
+type Other = { path: string; key?: string; body: any }
+const others: Other[] = []
+let word = ''
+let limited = false
+let nonce = ''
+const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+function other(path: string, key: string | undefined, raw: string, r: ServerResponse): boolean {
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const u = new URL(path, base)
+  const json = (x: object, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(x)); return true }
+  const events = (...x: object[]) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); r.end(x.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')); return true }
+  if (u.pathname === '/.well-known/openid-configuration') return json({ issuer: base, authorization_endpoint: `${base}/auth`, token_endpoint: `${base}/token`, revocation_endpoint: `${base}/revoke`, jwks_uri: `${base}/jwks` })
+  if (u.pathname === '/jwks') return json({ keys: [{ ...rsa.publicKey.export({ format: 'jwk' }), kid: 'k' }] })
+  if (u.pathname === '/auth') { nonce = u.searchParams.get('nonce')!; r.writeHead(302, { location: `${u.searchParams.get('redirect_uri')}?${new URLSearchParams({ code: 'c', client_id: 'oaiapp_1', state: u.searchParams.get('state')! })}` }); r.end(); return true }
+  if (u.pathname === '/token') {
+    const h = [{ alg: 'RS256', kid: 'k' }, { iss: base, aud: 'oaiapp_1', sub: 's', email: 'me@example.com', nonce, exp: Date.now() / 1000 + 600 }].map((x) => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')
+    return json({ access_token: 'plan-token', refresh_token: 'plan-refresh', expires_in: 3600, scope: 'openid chatgpt.tokens.use.direct', id_token: `${h}.${createSign('RSA-SHA256').update(h).sign(rsa.privateKey, 'base64url')}` })
+  }
+  if (u.pathname === '/revoke') { others.push({ path, body: raw }); r.end(); return true }
+  if (!/^\/(plan|openai|gemini|v1\/(models|chat))/.test(u.pathname) || (u.pathname === '/v1/models' && key?.startsWith('sk-ant'))) return false
+  others.push({ path: u.pathname, ...(key ? { key } : {}), body: raw ? JSON.parse(raw) : undefined })
+  if (u.pathname === '/plan/models') return json({ models: [{ slug: 'gpt-hidden', display_name: 'x', visibility: 'hide' }, { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2 Sol', visibility: 'list' }] })
+  if (u.pathname === '/v1/models') return json({ data: [{ id: 'gemma3:4b' }, { id: 'qwen3:8b' }] })
+  if (u.pathname.endsWith('/models')) return json({ data: [] })
+  if (limited) return json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429)
+  if (u.pathname.endsWith('/responses')) return events({ type: 'response.output_text.delta', delta: word }, { type: 'response.completed', response: { usage: { input_tokens: 100, output_tokens: 10 } } })
+  return events({ choices: [{ delta: { content: word }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } })
+}
+
 const server = createServer(async (q, r) => {
   let raw = ''
   for await (const c of q) raw += c
+  if (other(q.url!, q.headers.authorization?.replace('Bearer ', ''), raw, r)) return
   calls.push({ url: q.url!, key: q.headers.authorization?.replace('Bearer ', ''), ...(raw ? { body: JSON.parse(raw) as Body } : {}) })
   const json = (status: number, x: object) => { r.writeHead(status, { 'content-type': 'application/json', 'x-should-retry': 'false' }); r.end(JSON.stringify(x)) }
   if (q.headers.authorization !== `Bearer ${KEY}`) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })
@@ -100,7 +132,7 @@ try {
     await d.getByRole('button', { name: '연결', exact: true }).click()
     const bad = page.getByRole('alertdialog', { name: 'AI에 연결하지 못했습니다' })
     await bad.getByText('API 키가 맞지 않습니다').waitFor()
-    await bad.getByRole('button', { name: '다시 입력' }).click()
+    await bad.getByRole('button', { name: '돌아가기' }).click()
     await d.getByLabel('Claude API 키').fill(KEY)
     await d.getByRole('button', { name: '연결', exact: true }).click()
     await page.getByRole('alertdialog', { name: 'AI에 연결했습니다' }).getByRole('button', { name: '확인' }).click()
@@ -193,6 +225,7 @@ try {
     type N = { type: string; text?: string; tag?: string; children?: N[] }
     const shape = async () => {
       await page.waitForTimeout(100)
+      await page.keyboard.press('ControlOrMeta+s') // 자동 저장을 기다리지 않는다
       await saved()
       const walk = (n: N): unknown => n.text ?? [n.type.replace('extended-', '') + (n.tag ?? ''), ...(n.children ?? []).map(walk)]
       const p = JSON.parse(await readFile(join(folder, (await posts())[0]!, 'post.json'), 'utf8')) as { lexical: string }
@@ -326,6 +359,87 @@ try {
     await question('이어서', { text: '이어진 답' })
     assert.match(JSON.stringify(messages().at(-1)!.body!.messages), /닫기 전 답/)
     assert.equal(messages().at(-1)!.key, KEY)
+  })
+  await step('ChatGPT 구독, OpenAI, Gemini, 로컬 AI로 바꿔 쓴다', async () => {
+    const d = () => page.getByRole('dialog', { name: 'AI 설정' })
+    const setup = async (value: string) => { await press('AI 설정'); await d().getByLabel('쓸 AI').selectOption(value) }
+    const ok = (name: string) => page.getByRole('alertdialog', { name }).getByRole('button', { name: '확인' }).click()
+    const say = async (q: string) => { word = `${q}의 답`; await input().fill(q); await input().press('Enter'); await ai().getByText(word, { exact: true }).waitFor(); await idle(); return others.at(-1)! }
+    const claude = messages().length
+
+    await setup('chatgpt')
+    await d().getByLabel('위 내용을 OpenAI에').check()
+    await shot('11-ChatGPT')
+    await d().getByRole('button', { name: 'ChatGPT로 계속하기' }).click()
+    await ok('ChatGPT 구독을 사용합니다')
+    const plan = await say('구독')
+    assert.deepEqual([plan.path, plan.key, plan.body.model, plan.body.store], ['/plan/responses', 'plan-token', 'gpt-6.2-sol', false])
+    assert.match(JSON.stringify(plan.body.input), /닫기 전 답/) // 하던 대화가 이어진다
+    await ai().getByText('110토큰', { exact: true }).waitFor()
+    await ai().getByText('ChatGPT 구독 사용 중').waitFor()
+    await shot('12-구독 대화')
+    limited = true
+    await input().fill('한도')
+    await input().press('Enter')
+    await ai().getByText('사용 한도에 닿았습니다').waitFor()
+    await ai().locator('.trouble').getByRole('button', { name: '사용량 관리' }).waitFor()
+    limited = false
+
+    await setup('openai')
+    assert.equal((await page.evaluate(() => window.gw.state())).settings.aiProvider, 'chatgpt') // 연결하기 전에는 바꾸지 않는다
+    await d().getByLabel('OpenAI API 키').fill('sk-proj-1')
+    await d().getByLabel('위 내용을 OpenAI에').check()
+    await d().getByRole('button', { name: '연결', exact: true }).click()
+    await ok('AI에 연결했습니다')
+    const api = await say('오픈')
+    assert.deepEqual([api.path, api.key], ['/openai/responses', 'sk-proj-1'])
+
+    await setup('gemini')
+    await d().getByLabel('Gemini API 키').fill('AIzaSy_0123456789-abcdefg')
+    await d().getByLabel('위 내용을 Google에').check()
+    await shot('13-Gemini')
+    await d().getByRole('button', { name: '연결', exact: true }).click()
+    await ok('AI에 연결했습니다')
+    const gem = await say('구글')
+    assert.deepEqual([gem.path, gem.body.model], ['/gemini/chat/completions', 'gemini-helium'])
+
+    await setup('local')
+    await d().getByLabel('서버 주소').fill('127.0.0.1:1')
+    await d().getByLabel('위 내용을 로컬 AI 서버에').check()
+    await shot('14-로컬')
+    await d().getByRole('button', { name: '연결', exact: true }).click()
+    await page.getByRole('alertdialog').getByText('로컬 AI 서버에 연결하지 못했습니다').waitFor()
+    await page.getByRole('alertdialog').getByRole('button', { name: '돌아가기' }).click()
+    await d().getByLabel('서버 주소').fill(`127.0.0.1:${(server.address() as AddressInfo).port}`)
+    await d().getByRole('button', { name: '연결', exact: true }).click()
+    await ok('AI에 연결했습니다')
+    await press('AI 설정')
+    await d().getByLabel('모델').selectOption('qwen3:8b')
+    await shot('15-로컬 설정')
+    await d().getByRole('button', { name: '닫기', exact: true }).last().click()
+    const home = await say('로컬')
+    assert.deepEqual([home.path, home.key, home.body.model], ['/v1/chat/completions', undefined, 'qwen3:8b'])
+    word = '제안입니다.\n```json\n' + JSON.stringify({ titles: ['로컬 제목'], excerpt: '', tags: [], metaTitle: '', metaDescription: '' }) + '\n```'
+    await press('제목·글 정보')
+    await ai().getByText('로컬 제목').waitFor()
+
+    // 다시 켜도 고른 AI와 로그인이 남는다
+    await app.close()
+    await launch()
+    assert.equal((await say('다시')).body.model, 'qwen3:8b')
+    await setup('chatgpt')
+    await d().getByText('me@example.com').waitFor()
+    await d().getByRole('button', { name: '닫기', exact: true }).last().click()
+    assert.equal((await say('구독 다시')).key, 'plan-token')
+    const file = await readFile(join(work, 'profile', 'config.json'), 'utf8')
+    assert.ok(!/plan-(token|refresh)|sk-proj|AIza/.test(file + JSON.stringify(await page.evaluate(() => window.gw.state()))))
+    await press('AI 설정')
+    await d().getByRole('button', { name: '로그아웃' }).click()
+    await d().getByRole('button', { name: '새로 로그인' }).waitFor()
+    assert.match(String(others.at(-1)!.body), /token=plan-refresh/)
+    await d().getByLabel('쓸 AI').selectOption('claude')
+    await d().getByRole('button', { name: '닫기', exact: true }).last().click()
+    assert.equal(messages().length, claude)
   })
   await step('좁은 창, 새 대화, 영어, 끄기', async () => {
     await app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]!; b.setSize(b.getMinimumSize()[0]!, b.getSize()[1]!) })

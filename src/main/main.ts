@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,13 +8,16 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net,
 import { MEDIA, type Added, type Api, type Command, type EditCommand, type License, type Outside, type PostView, type SendMode, type Settings, type State } from '../shared/api.ts'
 import { getLang, pickLang, setLang, t } from '../shared/i18n.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
-import { isModel, type AiAsk } from '../shared/ai.ts'
+import { isModel, modelOf, PROVIDERS, type AiAsk, type AiLogin, type Provider } from '../shared/ai.ts'
 import { safeUrl } from '../shared/markdown.ts'
 import { Chats } from './ai.ts'
+import { ChatGpt, type Account } from './ai-chatgpt.ts'
 import { Claude } from './ai-claude.ts'
+import type { Ai } from './ai-model.ts'
+import { Compatible, OpenAi, serverAddress } from './ai-openai.ts'
 import { blogAddress, GhostClient, GhostError, mime } from './ghost.ts'
 import { Publisher } from './publisher.ts'
-import { cleanContent, ConfigStore, PostStore, view } from './store.ts'
+import { cleanContent, ConfigStore, PostStore, view, type SavedAi } from './store.ts'
 import { GITHUB, target, Updater } from './update.ts'
 
 const isMac = process.platform === 'darwin'
@@ -31,7 +35,10 @@ let publisher: Publisher
 let client: GhostClient | undefined
 let updater: Updater
 let chats: Chats
-let claude: Claude | undefined
+/** 연결한 AI. 처음 쓸 때 키를 풀어 만든다 */
+const ais = new Map<Provider, Ai>()
+let chatgpt: Promise<ChatGpt> | undefined
+let signing: AbortController | undefined
 /** 블로그로 보내는 중인 글의 수. 보내는 동안에는 업데이트하지 않는다 */
 let sends = 0
 
@@ -228,15 +235,49 @@ const oneOf = <T extends string>(x: unknown, ...all: T[]): T => {
 }
 const state = (): State => {
   const b = config.data.blog
-  return { settings: config.data.settings, lang: getLang(), ...(b ? { blog: { url: b.url, title: b.title, version: b.version } } : {}), folder: posts.folder, version: app.getVersion(), aiReady: !!config.data.ai, update: updater.view }
+  return { settings: config.data.settings, lang: getLang(), ...(b ? { blog: { url: b.url, title: b.title, version: b.version } } : {}), folder: posts.folder, version: app.getVersion(), ais: Object.fromEntries(Object.entries(config.data.ais).map(([p, { secret: _s, ...a }]) => [p, a])), update: updater.view }
 }
 const decrypt = (secret: string, wrong: string) => safeStorage.decryptStringAsync(Buffer.from(secret, 'base64')).then((r) => r.result, () => { throw new Error(wrong) })
-const claudeOf = (key: string) => new Claude(key, (u, i) => net.fetch(u as string, i), app.isPackaged ? undefined : process.env.G_WRITER_TEST_AI)
+async function encrypt(secret: string): Promise<string> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error(t('이 컴퓨터의 보안 저장소를 쓸 수 없어 연결 정보를 저장하지 못했습니다'))
+  return (await safeStorage.encryptStringAsync(secret)).toString('base64')
+}
+const testAi = app.isPackaged ? undefined : process.env.G_WRITER_TEST_AI
+const aiFetch: typeof fetch = (u, i) => net.fetch(u as string, i)
+function makeAi(by: Exclude<Provider, 'chatgpt'>, key: string, url = ''): Ai {
+  if (by === 'claude') return new Claude(key, aiFetch, testAi)
+  if (by === 'openai') return new OpenAi(by, async () => key, aiFetch, testAi && `${testAi}/openai`)
+  return new Compatible(by, key, aiFetch, by === 'local' ? url : testAi && `${testAi}/gemini`)
+}
+const badSecret = () => t('저장된 AI 연결 정보를 읽을 수 없습니다. AI 설정에서 다시 연결하세요')
+/** ChatGPT 로그인. 토큰이 바뀔 때마다 암호화해 저장한다 */
+function chatGpt(): Promise<ChatGpt> {
+  chatgpt ??= (async () => {
+    const saved = config.data.ais.chatgpt?.secret
+    config.data.host ??= `urn:uuid:${randomUUID()}`
+    await config.save()
+    // 읽을 수 없으면 처음부터 로그인한다
+    const account = saved ? await decrypt(saved, '').then((s) => JSON.parse(s) as Account, () => undefined) : undefined
+    return new ChatGpt(config.data.host, account, async (a) => {
+      config.data.ais.chatgpt = { on: !!a.tokens, secret: await encrypt(JSON.stringify(a)), ...(a.email ? { account: a.email } : {}) }
+      await config.save()
+    }, aiFetch, testAi)
+  })()
+  chatgpt.catch(() => { chatgpt = undefined })
+  return chatgpt
+}
+const planAi = (c: ChatGpt): Ai => new OpenAi('chatgpt', c.token, aiFetch, testAi && `${testAi}/plan`)
+async function aiOf(by: Provider): Promise<Ai> {
+  const a = config.data.ais[by]
+  if (!a?.on) throw new Error(t('먼저 AI를 연결하세요'))
+  let ai = ais.get(by)
+  if (!ai) ais.set(by, (ai = by === 'chatgpt' ? planAi(await chatGpt()) : makeAi(by, a.secret ? await decrypt(a.secret, badSecret()) : '', a.url)))
+  return ai
+}
 async function aiSetup() {
-  const a = config.data.settings.ai ? config.data.ai : undefined
-  if (!a) throw new Error(t('먼저 AI를 연결하세요'))
-  claude ??= claudeOf(await decrypt(a.secret, t('저장된 AI API 키를 읽을 수 없습니다. AI 설정에서 다시 연결하세요')))
-  return { claude, model: config.data.settings.aiModel, tone: config.data.settings.aiTone }
+  const s = config.data.settings
+  if (!s.ai) throw new Error(t('먼저 AI를 연결하세요'))
+  return { ai: await aiOf(s.aiProvider), by: s.aiProvider, model: modelOf(s), tone: s.aiTone }
 }
 async function ghost(): Promise<GhostClient> {
   const b = config.data.blog
@@ -246,6 +287,15 @@ async function ghost(): Promise<GhostClient> {
     client = new GhostClient(b.url, key, (u, i) => net.fetch(u, i))
   }
   return client
+}
+
+/** 키를 만들거나 연결을 준비하는 곳, 충전하거나 사용량을 보는 곳, 보낸 내용을 다루는 정책 */
+const AI_PAGES: Record<Provider, Partial<Record<'aiKeys' | 'aiBilling' | 'aiPolicy', string>>> = {
+  claude: { aiKeys: 'https://platform.claude.com/keys/api-keys', aiBilling: 'https://platform.claude.com/spending/billing', aiPolicy: 'https://platform.claude.com/docs/en/manage-claude/api-and-data-retention' },
+  chatgpt: { aiBilling: 'https://chatgpt.com/settings/usage', aiPolicy: 'https://openai.com/policies/' },
+  openai: { aiKeys: 'https://platform.openai.com/api-keys', aiBilling: 'https://platform.openai.com/settings/organization/billing', aiPolicy: 'https://platform.openai.com/docs/guides/your-data' },
+  gemini: { aiKeys: 'https://aistudio.google.com/apikey', aiBilling: 'https://aistudio.google.com/apikey', aiPolicy: 'https://ai.google.dev/gemini-api/terms' },
+  local: { aiKeys: 'https://ollama.com/download' },
 }
 
 /** 다음에 켤 때 열 글. 글을 저장한 응답보다 먼저 적어, 바로 닫아도 남는다 */
@@ -275,7 +325,8 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
       mine.ai = s.ai === true
       if (!mine.ai) await chats.close()
     }
-    if (isModel(s.aiModel)) mine.aiModel = s.aiModel
+    if (s.aiProvider !== undefined) mine.aiProvider = oneOf(s.aiProvider, ...PROVIDERS)
+    for (const p of PROVIDERS) if (isModel(p, s.aiModels?.[p])) mine.aiModels[p] = s.aiModels[p]
     if (s.aiTone !== undefined) mine.aiTone = text(s.aiTone, 2000)
     if (s.welcomed !== undefined) mine.welcomed = s.welcomed === true
     await config.save()
@@ -286,9 +337,9 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     const secret = text(key).trim()
     const next = new GhostClient(address, secret, (u, i) => net.fetch(u, i))
     const site = await next.site().catch((e: unknown) => { throw e instanceof GhostError && e.status === 404 ? new Error(t('Ghost 블로그를 찾을 수 없습니다. 주소를 확인하세요')) : e })
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error(t('이 컴퓨터의 보안 저장소를 쓸 수 없어 API 키를 저장하지 못했습니다'))
+    const saved = await encrypt(secret)
     config.data.settings.welcomed = true
-    config.data.blog = { url: address, title: String(site.title), version: String(site.version), secret: (await safeStorage.encryptStringAsync(secret)).toString('base64') }
+    config.data.blog = { url: address, title: String(site.title), version: String(site.version), secret: saved }
     client = next
     await config.save()
     return state()
@@ -335,8 +386,11 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
   oembed: async (url, type) => (await ghost()).oembed(text(url), type === undefined ? undefined : text(type, 50)),
   async openOutside(what, id) {
     const w = oneOf<Outside>(what, 'post', 'admin', 'folder', 'aiKeys', 'aiBilling', 'aiPolicy')
-    const page = { aiKeys: 'https://platform.claude.com/keys/api-keys', aiBilling: 'https://platform.claude.com/spending/billing', aiPolicy: 'https://platform.claude.com/docs/en/manage-claude/api-and-data-retention' }[w as string]
-    if (page) return shell.openExternal(page)
+    if (w === 'aiKeys' || w === 'aiBilling' || w === 'aiPolicy') {
+      const url = AI_PAGES[oneOf<Provider>(id, ...PROVIDERS)][w]
+      if (url) await shell.openExternal(url)
+      return
+    }
     if (w === 'folder') {
       await mkdir(posts.folder, { recursive: true })
       const e = await shell.openPath(posts.folder)
@@ -352,24 +406,60 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
     await shell.openExternal(url)
   },
   openKeys: async (url) => shell.openExternal(`${blogAddress(text(url))}/ghost/#/settings/integrations`),
-  async aiConnect(key) {
+  async aiConnect(p, login) {
+    const by = oneOf<Provider>(p, ...PROVIDERS)
+    const { key = '', url = '', fresh } = (login ?? {}) as AiLogin
     const secret = text(key, 500).trim()
-    if (!/^sk-ant-[\w-]+$/.test(secret)) throw new Error(t('Claude API 키의 형식이 아닙니다. sk-ant- 로 시작합니다'))
-    const next = claudeOf(secret)
-    await next.check()
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error(t('이 컴퓨터의 보안 저장소를 쓸 수 없어 API 키를 저장하지 못했습니다'))
-    config.data.ai = { secret: (await safeStorage.encryptStringAsync(secret)).toString('base64') }
-    claude = next
+    let ai: Ai
+    let next: SavedAi | undefined
+    if (by === 'chatgpt') {
+      if (signing) throw new Error(t('이미 로그인하는 중입니다'))
+      const stop = (signing = new AbortController())
+      const late = setTimeout(() => stop.abort(), 600_000)
+      try {
+        const c = await chatGpt()
+        // 시험에서는 브라우저 대신 주소를 바로 부른다
+        await c.signIn((u) => (testAi ? net.fetch(u).then(() => {}) : shell.openExternal(u)), stop.signal, fresh === true)
+        ai = planAi(c)
+      } catch (e) {
+        throw stop.signal.aborted ? new Error(t('로그인을 그만뒀습니다')) : e
+      } finally {
+        clearTimeout(late)
+        signing = undefined
+      }
+      win?.show()
+      win?.focus()
+    } else {
+      if (by === 'claude' && !/^sk-ant-[\w-]+$/.test(secret)) throw new Error(t('Claude API 키의 형식이 아닙니다. sk-ant- 로 시작합니다'))
+      if (by === 'openai' && !/^sk-(?!ant-)[\w-]+$/.test(secret)) throw new Error(t('OpenAI API 키의 형식이 아닙니다. sk- 로 시작합니다'))
+      if (by === 'gemini' && !/^[\w.-]{20,}$/.test(secret)) throw new Error(t('Gemini API 키의 형식이 아닙니다'))
+      if (!/^[\x21-\x7e]*$/.test(secret)) throw new Error(t('API 키에 쓸 수 없는 글자가 있습니다'))
+      const address = by === 'local' ? serverAddress(text(url, 2000)) : undefined
+      ai = makeAi(by, secret, address)
+      next = { on: true, ...(secret ? { secret: await encrypt(secret) } : {}), ...(address ? { url: address } : {}) }
+    }
+    const list = await ai.models()
+    if (!list.length) throw new Error(by === 'local' ? t('서버에 모델이 없습니다. Ollama나 LM Studio에서 모델을 먼저 받으세요') : t('쓸 수 있는 모델이 없습니다'))
+    if (next) config.data.ais[by] = next
+    ais.set(by, ai)
+    const s = config.data.settings
+    s.aiProvider = by
+    if (!list.some((m) => m.id === modelOf(s, by))) s.aiModels[by] = list[0]!.id
     await config.save()
     return state()
   },
-  async aiDisconnect() {
-    await chats.close()
-    delete config.data.ai
-    claude = undefined
+  async aiCancel() { signing?.abort() },
+  async aiDisconnect(p) {
+    const by = oneOf<Provider>(p, ...PROVIDERS)
+    if (by === config.data.settings.aiProvider) await chats.close()
+    ais.delete(by)
+    let told = true
+    if (by === 'chatgpt') told = await (await chatGpt()).signOut()
+    else delete config.data.ais[by]
     await config.save()
-    return state()
+    return { state: state(), told }
   },
+  aiModels: async (p) => (await aiOf(oneOf<Provider>(p, ...PROVIDERS))).models(),
   aiChat: (id) => chats.view(text(id)),
   aiSend: (id, ask) => {
     const a = ask as AiAsk
@@ -380,7 +470,7 @@ const handlers: { [K in keyof Api]: (...a: unknown[]) => ReturnType<Api[K]> } & 
   async aiForget() {
     for (const p of await posts.all()) await chats.clear(p.id)
   },
-  aiSuggest: (title, post, tags) => chats.suggest(text(title, 2000), text(post, 5_000_000), (Array.isArray(tags) ? tags : []).slice(0, 300).map((x) => text(x, 200)), AbortSignal.timeout(180_000)),
+  aiSuggest: (title, post, tags) => chats.suggest(text(title, 2000), text(post, 5_000_000), (Array.isArray(tags) ? tags : []).slice(0, 300).map((x) => text(x, 200))),
   async copyText(s) { clipboard.writeText(text(s, 5_000_000)) },
   async openLink(url) {
     if (!safeUrl(text(url, 4000))) throw new Error(t('열 수 없는 주소입니다'))

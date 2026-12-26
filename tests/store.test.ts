@@ -72,3 +72,10 @@ test('설정을 저장하고, 끊은 블로그의 키를 남기지 않는다', a
   await d.save()
   for (const n of (await readdir(work)).filter((n) => n.startsWith('config'))) assert.ok(!(await readFile(join(work, n), 'utf8')).includes('SECRET'), n)
 })
+test('AI 연결과 고른 모델을 읽고, 잘못된 값은 버린다', async () => {
+  const file = join(work, 'config.json')
+  await writeFile(file, JSON.stringify({ settings: { aiProvider: 'gemini', aiModels: { openai: 'claude-opus-5-6', claude: 'claude-opus-5-6', local: 'a:1' } }, ais: { gemini: { on: 1 }, claude: { on: true, secret: 'S' }, local: { on: true, url: 'http://a/v1' }, other: { on: true } } }))
+  const c = new ConfigStore(file)
+  await c.load()
+  assert.deepEqual([c.data.ais, c.data.settings.aiProvider, c.data.settings.aiModels], [{ claude: { on: true, secret: 'S' }, local: { on: true, url: 'http://a/v1' } }, 'gemini', { claude: 'claude-opus-5-6', local: 'a:1' }])
+})

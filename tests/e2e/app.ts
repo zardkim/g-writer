@@ -206,7 +206,10 @@ try {
     for (const [name, type] of [['토글', 'toggle'], ['마크다운', 'markdown'], ['HTML', 'html'], ['코드', 'codeblock'], ['북마크', 'bookmark'], ['임베드', 'embed'], ['갤러리', 'gallery'], ['콜아웃', 'callout']] as const) {
       await button(name).click()
       await page.locator(`.paper [data-kg-card=${type}]`).waitFor()
-      if (type === 'markdown') await page.keyboard.type('| a | b |')
+      if (type === 'markdown') {
+        await page.waitForFunction(() => document.activeElement?.closest('[data-kg-card=markdown] .CodeMirror')) // 편집기가 늦게 뜬다
+        await page.keyboard.type('| a | b |')
+      }
       await page.waitForTimeout(100)
       await page.keyboard.press('Escape')
       await page.waitForTimeout(80)

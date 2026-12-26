@@ -14,7 +14,7 @@ A Windows and Mac app for writing and publishing to your Ghost blog. Write as yo
 - **Autosave:** Works offline. Posts are saved in `Documents/g-writer` on your computer.
 - **Drafts and publishing:** Set tags, feature image, visibility, URL and excerpt. You can also edit published posts.
 - **Conflict warnings:** If a post was changed on the web, the app asks what to do instead of overwriting it.
-- **AI (optional):** Chat with Claude in the side panel to polish your post and get drafts, translations, titles and tags. Uses your own API key.
+- **AI (optional):** Chat with Claude, ChatGPT, Gemini or a local AI in the side panel to polish your post and get drafts, translations, titles and tags.
 - **Appearance:** Light and dark, Korean and English.
 
 ## Requirements
@@ -63,19 +63,29 @@ You can write without connecting. To connect later or change the connection, use
 
 ## Connecting the AI
 
-The AI is optional. You need a [Claude API key](https://platform.claude.com/keys/api-keys), and you pay Anthropic directly for what you use.
+The AI is optional. Choose any of these; you can connect several and switch between them.
+
+| AI | What you need | Cost |
+|---|---|---|
+| Claude | [Claude API key](https://platform.claude.com/keys/api-keys) | Pay for what you use. API credits included in Max, Ultra and Team plans also work |
+| ChatGPT plan | A ChatGPT Plus or Pro account. Sign in with your browser | Your plan's allowance |
+| ChatGPT API | [OpenAI API key](https://platform.openai.com/api-keys) | Pay for what you use |
+| Gemini | [Gemini API key](https://aistudio.google.com/apikey) | Free (Google uses what you send to improve its products), or pay for what you use |
+| Local AI | A server with an OpenAI-compatible API, such as [Ollama](https://ollama.com/download) or [LM Studio](https://lmstudio.ai/) | None |
+
+You can't sign in with a Claude or Gemini subscription. Those need an API key in this app.
 
 1. Click **AI** on the **Home** tab and open **AI settings**.
-2. Read what is sent, agree, enter your key and click **Connect**. When you create the key, set its Scope to a single workspace.
+2. Choose the AI, read what is sent, agree and click **Connect**. The window explains how to get the key or address.
 3. Select some text and click **Polish**, or ask your own question. Answers go into your post only when you click **Replace selection** or **Insert below**.
 
-The default model is Claude Sonnet 5.6; change it in AI settings. Costs shown are estimates, so check the Claude Console for actual charges.
+Change the model in AI settings. Costs shown are estimates, so check the provider's billing page for actual charges. If a local AI forgets the start of a long post, raise the context length on its server.
 
 ## Privacy
 
 - The API key gives access to member data as well as posts. The app encrypts it with your operating system's secure storage and keeps it only on this computer.
 - The app talks to the blog you connect and collects no usage data. It also asks GitHub whether there's a new version, which you can turn off in Options. Embeds in a post, such as videos, may load content from their own sites.
-- If you connect the AI, your questions, the chat, your tone setting, and the title and text you choose (including link addresses and picture descriptions) are sent to Anthropic. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. If a safety check declines a question, Anthropic may retry it with another Claude model. Chat history is kept only in the post folder on this computer.
+- If you connect the AI, your questions, the chat, your tone setting, and the title and text you choose (including link addresses and picture descriptions) are sent to the company behind the AI you chose (Anthropic, OpenAI or Google) or to the local server you set. If you switch AIs, that post's chat goes to the new one too. Suggested details also send the whole post and your blog's tag names. Your blog's API key, member data, pictures and files, and other posts are never sent. API keys and the ChatGPT sign-in are encrypted with your operating system's secure storage. Chat history is kept only in the post folder on this computer.
 
 ## Known limits
 

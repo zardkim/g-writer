@@ -22,7 +22,10 @@ API 키는 메인에만 있습니다. 화면에는 넘기지 않습니다.
 | `src/main/publisher.ts` | 파일 올리기, 글 보내기, 충돌 확인 |
 | `src/main/update.ts` | 새 버전 확인, 내려받기, 교체 |
 | `src/main/ai.ts` | 글마다의 AI 대화: 기록, 다시 보낼 내용, 멈추기 |
-| `src/main/ai-claude.ts` | Claude 요청, 오류 구분, 금액 계산 |
+| `src/main/ai-model.ts` | 모든 AI가 맞추는 형식, 금액 계산, 글 정보의 형식 |
+| `src/main/ai-claude.ts` | Claude 요청 |
+| `src/main/ai-openai.ts` | OpenAI 요청(API 키와 구독), 같은 형식을 쓰는 Gemini와 로컬 서버 요청 |
+| `src/main/ai-chatgpt.ts` | ChatGPT 구독 로그인과 토큰 |
 | `src/main/replace.ts` | 임시 파일에 쓰고 바꿔치기 |
 | `src/preload/preload.ts` | 화면에 내어 주는 명령의 목록 |
 | `src/renderer/App.tsx` | 전체 화면, 파일 메뉴, 리본 |
@@ -61,6 +64,9 @@ DB를 쓰지 않습니다. 글 하나가 폴더 하나입니다.
 ## AI
 
 - 요청은 메인에서만 합니다. 답은 받는 대로 `chat` 채널로 화면에 보냅니다.
+- 새 AI를 붙이려면 `ai-model.ts`의 `Ai`(모델 목록과 대화)를 구현하고, `shared/ai.ts`의 제공자와 가격표, `main.ts`의 `makeAi`, `AiPanel.tsx`의 `AIS`에 더합니다.
+- Claude는 공식 SDK를 씁니다. 나머지는 요청이 단순해 SDK 없이 `fetch`로 보냅니다.
+- ChatGPT 구독은 OpenAI가 오픈소스 로컬 앱에 허용한 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)를 씁니다. 브라우저로 로그인하고 `127.0.0.1`로 결과를 받습니다. 토큰은 암호화해 저장하고 한 시간마다 새로 받습니다. OpenAI의 DevKit은 비상업용 라이선스라 코드를 쓰지 않았습니다.
 - 다시 보내는 대화는 질문과 답의 글자뿐이고, 뒤에만 덧붙입니다. 그래야 앞부분에 캐시를 쓸 수 있습니다. 생각(thinking) 블록은 보내지 않습니다.
 - 글은 지난번에 보낸 것과 다를 때만 새 질문에 붙입니다. 실패하거나 거절된 질문은 다음 요청에서 뺍니다.
 - AI가 글에 넣을 부분은 `<draft>` 안에 쓰게 합니다. 화면은 그 부분에만 넣기 단추를 붙입니다.

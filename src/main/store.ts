@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFile, mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { EMPTY, MEDIA, plainLexical, type Added, type Blog, type Content, type Post, type PostView, type Settings, type Summary, type Tag } from '../shared/api.ts'
-import { isModel } from '../shared/ai.ts'
+import { isModel, isProvider, PROVIDERS, type Provider } from '../shared/ai.ts'
 import { t } from '../shared/i18n.ts'
 import { replace } from './replace.ts'
 
@@ -43,9 +43,11 @@ export async function readSafe<T>(file: string, check: (x: unknown) => T): Promi
 // ---- 설정 ----
 
 export type SavedBlog = Blog & { /** OS 보안 저장소로 암호화한 API 키 */ secret: string }
-type Config = { settings: Settings; blog?: SavedBlog; ai?: { /** 암호화한 AI API 키 */ secret: string } }
+/** secret: 암호화한 API 키나 ChatGPT 로그인. on이 아니면 로그아웃한 ChatGPT 계정이다 */
+export type SavedAi = { on: boolean; secret?: string; account?: string; url?: string }
+type Config = { settings: Settings; blog?: SavedBlog; ais: Partial<Record<Provider, SavedAi>>; /** ChatGPT가 이 설치본을 가리키는 번호 */ host?: string }
 export class ConfigStore {
-  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '', autoUpdate: true, welcomed: false, side: 'info', ai: true, aiModel: 'claude-sonnet-5-6', aiTone: '' } }
+  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '', autoUpdate: true, welcomed: false, side: 'info', ai: true, aiProvider: 'claude', aiModels: {}, aiTone: '' }, ais: {} }
   #file: string
   #writing: Promise<void> = Promise.resolve()
   constructor(file: string) {
@@ -65,9 +67,15 @@ export class ConfigStore {
     if (typeof s?.welcomed === 'boolean') this.data.settings.welcomed = s.welcomed
     if (s?.side === 'ai') this.data.settings.side = 'ai'
     if (typeof s?.ai === 'boolean') this.data.settings.ai = s.ai
-    if (isModel(s?.aiModel)) this.data.settings.aiModel = s.aiModel
+    if (isProvider(s?.aiProvider)) this.data.settings.aiProvider = s.aiProvider
+    for (const p of PROVIDERS) {
+      const model = s?.aiModels?.[p]
+      if (isModel(p, model)) this.data.settings.aiModels[p] = model
+      const a = d.ais?.[p]
+      if (a && typeof a.on === 'boolean' && [a.secret, a.account, a.url].every((x) => x === undefined || typeof x === 'string')) this.data.ais[p] = a
+    }
+    if (typeof d.host === 'string') this.data.host = d.host
     if (typeof s?.aiTone === 'string') this.data.settings.aiTone = s.aiTone.slice(0, 2000)
-    if (typeof d.ai?.secret === 'string') this.data.ai = { secret: d.ai.secret }
     if (typeof s?.lastPost === 'string') this.data.settings.lastPost = s.lastPost
     const b = d.blog
     if (b && [b.url, b.title, b.version, b.secret].every((v) => typeof v === 'string')) this.data.blog = b

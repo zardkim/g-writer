@@ -1,5 +1,5 @@
 // 메인 프로세스와 화면이 함께 쓰는 형식
-import type { AiAsk, AiModel, ChatView, Suggested } from './ai.ts'
+import type { AiAsk, AiLink, AiLogin, ChatView, ModelInfo, Provider, Suggested } from './ai.ts'
 
 export type Tag = { id?: string; name: string }
 export type Visibility = 'public' | 'members' | 'paid' | 'tiers'
@@ -36,7 +36,7 @@ export type Summary = { id: string; title: string; savedAt: string; status: Remo
 export type RemoteSummary = { id: string; title: string; status: Remote['status']; updatedAt: string; tags: string[]; localId?: string }
 
 export type Lang = 'ko' | 'en'
-export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string; autoUpdate: boolean; /** 처음 켰을 때의 연결 마법사를 마쳤다 */ welcomed: boolean; /** 오른쪽 창의 탭 */ side: 'info' | 'ai'; /** AI 기능을 보인다 */ ai: boolean; aiModel: AiModel; aiTone: string }
+export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string; autoUpdate: boolean; /** 처음 켰을 때의 연결 마법사를 마쳤다 */ welcomed: boolean; /** 오른쪽 창의 탭 */ side: 'info' | 'ai'; /** AI 기능을 보인다 */ ai: boolean; aiProvider: Provider; aiModels: Partial<Record<Provider, string>>; aiTone: string }
 export type Blog = { url: string; title: string; version: string }
 export type UpdateView = {
   current: string
@@ -46,7 +46,7 @@ export type UpdateView = {
   /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
   manual: boolean
 }
-export type State = { update: UpdateView; /** AI API 키가 있다 */ aiReady: boolean; settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
+export type State = { update: UpdateView; /** 연결했거나 연결했던 AI */ ais: Partial<Record<Provider, AiLink>>; settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
 
 export type SendMode = 'draft' | 'publish'
 export type SendResult =
@@ -81,13 +81,19 @@ export type Api = {
   sendPost(id: string, mode: SendMode, resolve?: Resolve): Promise<SendResult>
   tags(): Promise<Tag[]>
   oembed(url: string, type?: string): Promise<unknown>
+  /** id: 글의 ID. ai로 시작하면 제공자 */
   openOutside(what: Outside, id?: string): Promise<void>
   /** 연결하기 전에 그 블로그의 API 키 화면을 연다 */
   openKeys(url: string): Promise<void>
   licenses(): Promise<License[]>
-  /** 키를 확인하고 암호화해 저장한다 */
-  aiConnect(key: string): Promise<State>
-  aiDisconnect(): Promise<State>
+  /** 연결을 확인하고 암호화해 저장한 뒤 그 AI를 쓴다. chatgpt는 브라우저로 로그인할 때까지 기다린다 */
+  aiConnect(by: Provider, login: AiLogin): Promise<State>
+  /** 브라우저로 하는 로그인을 그만둔다 */
+  aiCancel(): Promise<void>
+  /** ChatGPT에 끊었다고 알리지 못했으면 told가 false다 */
+  aiDisconnect(by: Provider): Promise<{ state: State; told: boolean }>
+  /** 연결한 AI에서 쓸 수 있는 모델 */
+  aiModels(by: Provider): Promise<ModelInfo[]>
   aiChat(id: string): Promise<ChatView>
   /** 답을 다 받으면 끝난다. 받는 내용은 onChat으로 온다 */
   aiSend(id: string, ask: AiAsk): Promise<void>

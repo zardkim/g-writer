@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Blog, Content, License, PostView, RemoteSummary, Resolve, SendMode, SendResult, Settings, State, Summary, UpdateView } from '../shared/api.ts'
-import { MODELS } from '../shared/ai.ts'
+import { modelName, modelOf } from '../shared/ai.ts'
+import { AIS, aiOn } from './AiPanel.tsx'
 import { t } from '../shared/i18n.ts'
 import { Icon } from './icons.tsx'
 import { visibilityText } from './Panel.tsx'
@@ -171,7 +172,7 @@ export function OptionsDialog({ state, update: u, sending, onUpdate, onSet, onCo
       <LanguageField value={s.language} onSet={onSet} />
       <label data-tip={t('화면\n밝은 화면과 어두운 화면 중에서 고릅니다')}>{t('화면')}<select value={s.mode} onChange={(e) => onSet({ mode: e.target.value as Settings['mode'] })}><option value="system">{t('컴퓨터 설정에 맞춤')}</option><option value="light">{t('밝게')}</option><option value="dark">{t('어둡게')}</option></select></label>
       <div className="now"><b>{t('블로그')}</b><span className="sub">{state.blog ? `${state.blog.title} · ${state.blog.url}` : t('연결하지 않음')}</span><button type="button" data-tip={t('블로그 연결\n블로그 주소와 API 키를 넣거나 바꿉니다')} onClick={onConnect}>{t('블로그 연결')}</button></div>
-      <div className="now"><b>AI</b><span className="sub">{!s.ai ? t('꺼짐') : state.aiReady ? MODELS[s.aiModel].name : t('연결하지 않음')}</span><button type="button" data-tip={t('AI 설정\nAPI 키, 모델, 말투를 바꿉니다')} onClick={onAi}>{t('AI 설정')}</button></div>
+      <div className="now"><b>AI</b><span className="sub">{!s.ai ? t('꺼짐') : aiOn(state) ? `${t(AIS[s.aiProvider].name)} · ${modelName(modelOf(s))}` : t('연결하지 않음')}</span><button type="button" data-tip={t('AI 설정\n쓸 AI와 모델, 말투를 바꿉니다')} onClick={onAi}>{t('AI 설정')}</button></div>
       <div className="now"><b>{t('글 폴더')}</b><span className="sub">{state.folder}</span><button type="button" data-tip={t('폴더 열기\n글이 저장되는 폴더를 엽니다')} onClick={onFolder}>{t('폴더 열기')}</button></div>
       <div className="now"><b>{t('버전 {0}', u.current)}</b><span className="sub" role="status">{u.error ?? (u.phase === 'latest' ? t('최신 버전입니다') : u.phase === 'checking' ? t('확인하는 중…') : u.next ? t('{0} 버전이 나왔습니다', u.next) : '')}</span>{['idle', 'latest', 'checking'].includes(u.phase) ? <button type="button" disabled={u.phase === 'checking'} data-tip={t('업데이트 확인\nGitHub에 새 버전이 있는지 확인합니다')} onClick={() => void window.gw.checkUpdate()}>{t('업데이트 확인')}</button> : <UpdateButton update={u} disabled={sending} onRun={onUpdate} />}</div>
       <label className="check" data-tip={t('새 버전 자동 확인\n앱을 켤 때와 6시간마다 GitHub의 최신 릴리스를 확인합니다')}><input type="checkbox" checked={s.autoUpdate} onChange={(e) => onSet({ autoUpdate: e.target.checked })} />{t('새 버전 자동 확인')}</label>
