@@ -22,6 +22,7 @@ const calls: { url: string; key: unknown; body?: Body }[] = []
 /** 다음 답. hold면 풀어 줄 때까지 끝내지 않는다 */
 let reply: { text: string; stop?: string; hold?: boolean; cutLine?: boolean; status?: number } = { text: '' }
 let release = () => {}
+let gate = Promise.resolve()
 let closed = 0
 // ---- 가짜 ChatGPT, OpenAI, Gemini, Ollama ----
 type Other = { path: string; key?: string; body: any }
@@ -65,6 +66,7 @@ const server = createServer(async (q, r) => {
   await stream(r, reply)
 })
 async function stream(r: ServerResponse, a: typeof reply) {
+  const open = gate
   const send = (type: string, x: object) => r.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...x })}\n\n`)
   r.on('close', () => { if (!r.writableEnded) closed++ })
   r.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -74,7 +76,7 @@ async function stream(r: ServerResponse, a: typeof reply) {
   send('content_block_stop', { index: 0 })
   send('content_block_start', { index: 1, content_block: { type: 'text', text: '' } })
   for (const s of a.text.match(/[\s\S]{1,7}/g) ?? []) { send('content_block_delta', { index: 1, delta: { type: 'text_delta', text: s } }); await new Promise((ok) => setTimeout(ok, 5)) }
-  if (a.hold) await new Promise<void>((ok) => { release = ok; r.on('close', ok) })
+  if (a.hold) await Promise.race([open, new Promise((ok) => r.on('close', ok))])
   if (r.destroyed) return
   if (a.cutLine) return void r.destroy()
   send('content_block_stop', { index: 1 })
@@ -107,7 +109,7 @@ const shot = async (n: string) => { if (n !== '실패') await tips(n); if (shots
 const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); try { await f() } catch (e) { await shot('실패').catch(() => {}); console.log(`✖ ${name}\n`, errors.slice(0, 5), calls.slice(-3).map((c) => [c.url, c.key])); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`) }
 const input = () => ai().getByRole('textbox', { name: 'AI에 물어보기' })
 const idle = () => ai().getByRole('button', { name: '보내기' }).waitFor()
-const question = async (q: string, a: typeof reply) => { reply = a; const n = messages().length; await input().fill(q); await input().press('Enter'); while (messages().length === n) await page.waitForTimeout(10); if (!a.hold) await idle() }
+const question = async (q: string, a: typeof reply) => { reply = a; gate = new Promise((ok) => { release = ok }); const n = messages().length; await input().fill(q); await input().press('Enter'); while (messages().length === n) await page.waitForTimeout(10); if (!a.hold) await idle() }
 const text = () => body().innerText().then((s) => s.replace(/\n+/g, '\n').trim())
 const saved = () => page.locator('.status').getByText('저장됨', { exact: true }).waitFor()
 const undo = () => page.getByRole('button', { name: /^실행 취소/ }).click()
