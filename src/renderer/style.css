@@ -95,3 +95,11 @@ dialog h3{margin:0;font-size:13px}.licenses{flex:1;overflow-y:auto}.licenses sum
 @media(max-width:1265px){.group.less1{display:none}}
 @media(max-width:1200px){.group.less2{display:none}}
 @media(max-width:1000px){.group.less3{display:none}.ribbon button.big{min-width:50px;padding:0 3px}}
+
+.tooltip{position:fixed;word-break:keep-all;inset:auto;margin:0;max-width:300px;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--pop);color:var(--text);box-shadow:0 4px 14px #0004;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
+.tooltip b{display:block;font-weight:600}.tooltip span{color:var(--sub)}
+.ribbon button.update{align-self:center;height:26px;margin-left:auto;padding:0 12px;font-size:12px}
+dialog label.check{display:flex;align-items:center;gap:8px;font-weight:400}dialog label.check input{width:auto;min-height:0;margin:0}
+dialog.welcome{width:560px}.welcome ol{margin:0;padding-left:20px;line-height:1.9}.welcome ol button{height:26px;margin:0 0 4px;padding:0 10px;font-size:12px}
+.steps{display:flex;gap:6px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--line)}.steps i.on{background:var(--accent)}
+.message{display:flex;align-items:flex-start;gap:14px;user-select:text}.message>.icon{flex:none;color:var(--link)}.message.bad>.icon{color:var(--danger)}.message p{overflow-wrap:anywhere}

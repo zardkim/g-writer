@@ -17,7 +17,7 @@ scripts/release.sh
 | 순서 | 내용 |
 |---|---|
 | 1 | 소스를 Gitea와 GitHub의 `main`에 올립니다 |
-| 2 | GitHub Actions가 Windows, Apple Silicon Mac, Intel Mac에서 시험하고 파일을 만듭니다. 모두 통과하면 GitHub에 릴리스합니다 |
+| 2 | GitHub Actions가 Windows, Apple Silicon Mac, Intel Mac에서 시험하고 파일을 만든 뒤, 설치와 업데이트 교체까지 확인합니다. 모두 통과하면 GitHub에 릴리스합니다 |
 | 3 | GitHub의 파일을 받아 SHA-256을 확인하고 Gitea에 릴리스합니다 |
 | 4 | 같은 파일로 내려받기 페이지를 만들어 Harbor에 올리고, 최근 이미지 3개만 남깁니다 |
 
@@ -38,6 +38,8 @@ gh workflow run release.yml -R zardkim/g-writer --ref main -f publish=false
 | `g-writer-<버전>-mac-x64.dmg`, `.zip` | Intel Mac |
 
 유료 인증서가 없습니다. Mac 앱은 임시(ad-hoc) 서명만 합니다.
+
+파일 이름은 앱의 업데이트가 찾는 이름입니다. 바꾸면 이전 버전이 새 버전을 찾지 못합니다.
 
 ## 내려받기 페이지
 

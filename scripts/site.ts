@@ -17,6 +17,6 @@ for (const [r, label] of LABEL) for (const f of files.filter((f) => r.test(f))) 
 }
 await writeFile('deploy/site/index.html', `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>g-writer ${version}</title><link rel="icon" href="icon.png">
 <style>:root{color-scheme:light dark}body{max-width:640px;margin:12vh auto;padding:0 24px;font:16px/1.6 "Segoe UI","Malgun Gothic",sans-serif}img{width:64px}h1{margin:12px 0 0}ul{padding:0;list-style:none}li{margin:20px 0}a{font-weight:600}small{margin-left:10px;opacity:.7}code{display:block;font-size:11px;opacity:.6;overflow-wrap:anywhere}</style>
-<img src="icon.png" alt=""><h1>g-writer ${version}</h1><p>Ghost 블로그에 글을 쓰고 발행하는 앱<br><span lang="en">Write and publish to your Ghost blog</span></p><ul>${rows.join('')}</ul></html>
+<img src="icon.png" alt=""><h1>g-writer ${version}</h1><p>Ghost 블로그에 글을 쓰고 발행하는 앱<br><span lang="en">Write and publish to your Ghost blog</span></p><ul>${rows.join('')}</ul><p>Mac에서는 앱을 응용 프로그램 폴더로 옮긴 뒤 터미널에서 한 번 실행하세요.<br><span lang="en">On a Mac, move the app to Applications, then run this once in Terminal:</span><code style="font-size:14px;opacity:1">xattr -cr "/Applications/g-writer.app"</code></p></html>
 `)
 console.log(files.join('\n'))

@@ -34,9 +34,17 @@ export type Summary = { id: string; title: string; savedAt: string; status: Remo
 export type RemoteSummary = { id: string; title: string; status: Remote['status']; updatedAt: string; tags: string[]; localId?: string }
 
 export type Lang = 'ko' | 'en'
-export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string }
+export type Settings = { language: 'auto' | Lang; mode: 'system' | 'light' | 'dark'; panel: boolean; lastPost: string; autoUpdate: boolean; /** 처음 켰을 때의 연결 마법사를 마쳤다 */ welcomed: boolean }
 export type Blog = { url: string; title: string; version: string }
-export type State = { settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
+export type UpdateView = {
+  current: string
+  /** ready: 다 받았고 글을 보내는 중이라 기다린다 */
+  phase: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing'
+  next?: string; progress?: number; error?: string
+  /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
+  manual: boolean
+}
+export type State = { update: UpdateView; settings: Settings; lang: Lang; blog?: Blog; folder: string; version: string }
 
 export type SendMode = 'draft' | 'publish'
 export type SendResult =
@@ -48,7 +56,7 @@ export type SendResult =
 export type Resolve = 'overwrite' | 'new'
 export type Added = { url: string; name: string }
 export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll'
-export type Outside = 'post' | 'admin' | 'integrations' | 'folder'
+export type Outside = 'post' | 'admin' | 'folder'
 
 export type License = { name: string; version: string; license: string; text: string }
 
@@ -72,18 +80,24 @@ export type Api = {
   tags(): Promise<Tag[]>
   oembed(url: string, type?: string): Promise<unknown>
   openOutside(what: Outside, id?: string): Promise<void>
+  /** 연결하기 전에 그 블로그의 API 키 화면을 연다 */
+  openKeys(url: string): Promise<void>
   licenses(): Promise<License[]>
+  checkUpdate(): Promise<void>
+  /** 새 버전을 받아 설치하고 다시 켠다. 스스로 바꿀 수 없으면 내려받는 페이지를 연다 */
+  runUpdate(): Promise<void>
   /** 리본의 클립보드 단추. 지금 초점이 있는 곳에 한다 */
   edit(what: EditCommand): Promise<void>
   quit(): Promise<void>
   /** 창을 닫기 전 저장이 끝났다. 실패했으면 false */
   flushed(ok: boolean): Promise<void>
 }
-export type Command = 'flush' | 'new' | 'open' | 'save' | 'settings'
+export type Command = 'flush' | 'new' | 'open' | 'save' | 'settings' | 'update'
 export type Bridge = Api & {
   platform: string
   addFile(postId: string, file: File): Promise<Added>
   onCommand(listener: (c: Command) => void): () => void
+  onUpdate(listener: (u: UpdateView) => void): () => void
 }
 
 export const MEDIA = 'gwmedia'

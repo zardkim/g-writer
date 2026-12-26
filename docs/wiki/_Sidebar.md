@@ -3,3 +3,4 @@
 - [구조](Architecture)
 - [릴리스](Release)
 - [계획서](Plan)
+- [AI 기능 계획서](AI-Plan)

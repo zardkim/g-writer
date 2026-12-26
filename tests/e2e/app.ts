@@ -1,6 +1,10 @@
 // 빌드한 앱을 실제로 띄워 연결, 작성, 발행, 수정까지 조작한다. scripts/e2e.sh 로 실행한다.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -18,11 +22,22 @@ const [end, toStart] = process.platform === 'darwin' ? ['Meta+ArrowRight', 'Meta
 // 시험 컴퓨터의 언어와 상관없이 한국어로 시작한다
 await mkdir(join(work, 'profile'))
 await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: 'ko' } }))
+// 가짜 업데이트 서버. 설치 파일 대신 실행되면 표시를 남기는 스크립트를 준다
+const mark = join(work, '설치됨')
+const setup = Buffer.from(`#!/bin/sh\necho "$@" > '${mark}'\n#${'x'.repeat(3_000_000)}\n`)
+let release = '0.0.1'
+let broken = true
+const updates = createServer((q, r) => {
+  const base = `http://127.0.0.1:${(updates.address() as AddressInfo).port}`
+  if (q.url !== '/latest') return void r.end(broken ? Buffer.alloc(setup.length) : setup)
+  r.end(JSON.stringify({ tag_name: `v${release}`, assets: [{ name: `g-writer-${release}-x64.exe`, size: setup.length, digest: `sha256:${createHash('sha256').update(setup).digest('hex')}`, browser_download_url: `${base}/v/setup.exe` }] }))
+})
+await new Promise<void>((ok) => updates.listen(0, '127.0.0.1', ok))
 const errors: string[] = []
 let app: ElectronApplication
 let page: Page
-async function launch(): Promise<void> {
-  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder } })
+async function launch(profile = 'profile'): Promise<void> {
+  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, profile)}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
   page = await app.firstWindow()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -54,16 +69,61 @@ const fits = async () => {
   await size(start)
   await tab(await page.getByRole('tab', { name: '홈', exact: true }).count() ? '홈' : 'Home')
 }
-const shot = async (n: string) => { if (shots) await page.screenshot({ path: join(shots, `${n}.png`) }) }
+/** 편집기 안을 뺀 모든 단추와 칸에 설명이 있다. 화면이 나올 때마다 확인한다 */
+const tips = async (where: string) => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#root :is(button,input:not([type=file]),select,textarea,summary,[role=tab],[role=menuitem])')]
+  .filter((e) => (!e.closest('.paper') || e.matches('.title')) && !e.closest('[data-tip]')).map((e) => e.outerHTML.slice(0, 120))), [], where)
+const shot = async (n: string) => { if (n !== '실패') await tips(n); if (shots) await page.screenshot({ path: join(shots, `${n}.png`) }) }
 const saved = () => page.locator('.status').getByText('저장됨', { exact: true }).waitFor()
 type N = { type: string; tag?: string; text?: string; format?: number; src?: string; children?: N[]; [k: string]: unknown }
 const disk = async () => { const d = (await readdir(folder)).sort(); return Promise.all(d.map(async (n) => JSON.parse(await readFile(join(folder, n, 'post.json'), 'utf8')) as { title: string; lexical: string; remote?: { id: string }; tags: { name: string }[] })) }
 const nodes = async (title: string) => { await saved(); return (JSON.parse((await disk()).find((p) => p.title === title)!.lexical) as { root: N }).root.children! }
 const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); try { await f() } catch (e) { await shot('실패'); console.log(`✖ ${name}\n`, errors.slice(0, 5)); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`) }
 
+/** 결과를 알리는 창에서 단추를 누른다 */
+const message = async (name: string, press: string, text?: string) => {
+  const d = page.getByRole('alertdialog', { name })
+  await d.waitFor()
+  if (text) await d.getByText(text).waitFor()
+  await shot(`3-${name}`)
+  await d.getByRole('button', { name: press, exact: true }).click()
+  await d.waitFor({ state: 'detached' })
+}
+const wrong = `${key.slice(0, 25)}${'0'.repeat(64)}`
+
 try {
+  if (url) await step('마법사로 블로그를 연결한다', async () => {
+    await mkdir(join(work, 'wizard'))
+    await writeFile(join(work, 'wizard', 'config.json'), JSON.stringify({ settings: { language: 'ko' } }))
+    await launch('wizard')
+    const d = page.getByRole('dialog')
+    const next = () => d.getByRole('button', { name: '다음', exact: true }).click()
+    await next()
+    await next() // 주소가 비어 있으면 넘어가지 않는다
+    await d.getByLabel('블로그 주소').fill(`${url}/ghost/`)
+    await shot('0-마법사 2')
+    await page.keyboard.press('Enter')
+    await d.getByLabel('Admin API 키').fill(wrong)
+    await shot('0-마법사 3')
+    await page.keyboard.press('Enter')
+    await message('블로그에 연결하지 못했습니다', '다시 입력', 'API 키가 맞지 않습니다')
+    await d.getByLabel('Admin API 키').fill(key)
+    await d.getByRole('button', { name: '연결', exact: true }).click()
+    await message('블로그에 연결했습니다', '확인', url)
+    await page.locator('.status').getByText('연결됨').waitFor()
+    assert.equal(await d.count(), 0)
+    await app.close()
+    await launch('wizard')
+    await page.waitForTimeout(300)
+    assert.equal(await page.getByRole('dialog').count(), 0) // 다시 켜면 나오지 않는다
+    await app.close()
+  })
   await launch()
   await step('연결하지 않고도 글을 쓴다', async () => {
+    const d = page.getByRole('dialog', { name: 'g-writer를 시작합니다' })
+    await d.waitFor()
+    await shot('0-마법사 1')
+    await d.getByRole('button', { name: '나중에 연결' }).click()
+    await d.waitFor({ state: 'detached' })
     await page.waitForTimeout(1000)
     await shot('1-시작')
     assert.equal((await readdir(folder).catch(() => [])).length, 0) // 아무것도 쓰지 않으면 저장하지 않는다
@@ -72,6 +132,30 @@ try {
     await page.keyboard.type('첫 문단입니다')
     await page.locator('.status').getByText('6자').waitFor()
     assert.equal((await nodes('앱 소개 글'))[0]!.children![0]!.text, '첫 문단입니다')
+  })
+  await step('단추와 메뉴에 마우스를 올리면 설명이 나온다', async () => {
+    const tip = page.getByRole('tooltip')
+    const see = async (at: ReturnType<typeof button>, text: string, name: string) => {
+      await page.mouse.move(700, 520)
+      await page.mouse.move(702, 522)
+      await at.hover({ force: true })
+      await tip.getByText(text).waitFor()
+      await shot(name)
+    }
+    await see(button('굵게'), '두껍게 씁니다', 't-단추')
+    await tab('블로그 계정')
+    assert.ok(await button('웹에서 보기').isDisabled())
+    await see(button('웹에서 보기'), '이 글을 브라우저로 엽니다', 't-꺼진 단추')
+    await button('파일').first().click()
+    await see(page.getByRole('menuitem', { name: '옵션', exact: true }), '언어, 화면', 't-메뉴')
+    await page.keyboard.press('Escape')
+    await menu('옵션')
+    await see(button('폴더 열기'), '글이 저장되는 폴더', 't-대화상자') // 대화상자보다 위에 보인다
+    assert.ok(await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right <= innerWidth && b.bottom <= innerHeight }))
+    await page.keyboard.press('Escape')
+    await tab('홈')
+    await page.getByLabel('제목', { exact: true }).press('Enter')
+    await page.keyboard.press(end)
   })
   await step('리본으로 서식을 넣고 단추에 표시한다', async () => {
     await page.keyboard.press(toStart)
@@ -160,6 +244,8 @@ try {
     assert.match(JSON.stringify((await nodes('앱 소개 글'))[0]), /"type":"link".*https:\/\/example\.com/)
   })
   if (!url) {
+    // Mac의 메뉴 막대
+    if (process.platform === 'darwin') assert.deepEqual(await app!.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.flatMap((i) => i.submenu!.items).filter((i) => i.type !== 'separator' && !i.toolTip).map((i) => i.label)), [])
     await step('이 컴퓨터의 글꼴로도 리본이 잘리지 않는다', async () => {
       await fits()
       await menu('옵션')
@@ -175,12 +261,14 @@ try {
     await button('초안 전송').click()
     const d = page.getByRole('dialog', { name: '블로그 연결' })
     await d.getByLabel('블로그 주소').fill(url)
-    await d.getByLabel('Admin API 키').fill(`${key.slice(0, 25)}${'0'.repeat(64)}`)
+    await d.getByLabel('Admin API 키').fill(wrong)
     await d.getByRole('button', { name: '연결', exact: true }).click()
-    await d.getByRole('alert').getByText('API 키').waitFor()
+    await message('블로그에 연결하지 못했습니다', '다시 입력', 'API 키가 맞지 않습니다')
+    assert.equal(await d.getByLabel('블로그 주소').inputValue(), url)
     await d.getByLabel('Admin API 키').fill(key)
     await shot('3-연결')
     await d.getByRole('button', { name: '연결', exact: true }).click()
+    await message('블로그에 연결했습니다', '확인', url)
     await d.waitFor({ state: 'detached' })
     await page.locator('.status').getByText('연결됨').waitFor()
     const config = await readFile(join(work, 'profile', 'config.json'), 'utf8')
@@ -347,11 +435,12 @@ try {
       const w = document.createTreeWalker(document.getElementById('root')!, NodeFilter.SHOW_ELEMENT)
       for (let e = w.nextNode() as Element | null; e; e = w.nextNode() as Element | null) {
         if (skip(e)) continue
-        for (const s of [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!).concat(['title', 'aria-label', 'placeholder', 'alt'].map((a) => e!.getAttribute(a) ?? ''))) if (/[가-힣]/.test(s.replaceAll('시험 블로그', ''))) out.push(s)
+        for (const s of [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!).concat(['data-tip', 'aria-label', 'placeholder', 'alt'].map((a) => e!.getAttribute(a) ?? ''))) if (/[가-힣]/.test(s.replaceAll('시험 블로그', ''))) out.push(s)
       }
       return out
     })
     assert.deepEqual(await korean(), [])
+    await tips('옵션')
     await page.keyboard.press('Escape')
     for (const n of ['Insert', 'Blog account', 'Home']) { await tab(n); assert.deepEqual(await korean(), [], n) }
     await shot('9-영어')
@@ -360,13 +449,75 @@ try {
       if (n === 'Connect blog') { await tab('Blog account'); await page.locator('.tools').getByRole('button', { name: n }).click() } else { await button('File').click(); await page.getByRole('menuitem', { name: n, exact: true }).click() }
       await page.getByRole('dialog').waitFor()
       assert.deepEqual(await korean(), [], n)
+      await tips(n)
       await page.keyboard.press('Escape')
     }
+  })
+  // Windows와 Mac은 win-install.ts와 mac-update.ts에서 진짜 파일로 확인한다
+  await step('업데이트: 감지, 손상된 파일 거부, 저장하지 못하면 미룸, 저장하고 설치', async () => {
+    const start = async () => { // 앞에서 영어로 바꾼 언어를 되돌린다
+      await button('File').click()
+      await page.getByRole('menuitem', { name: 'Options', exact: true }).click()
+      await page.getByRole('dialog').getByLabel('Language').selectOption('ko')
+    }
+    await start()
+    const d = page.getByRole('dialog')
+    await d.getByRole('button', { name: '업데이트 확인' }).click()
+    await d.getByText('최신 버전입니다').waitFor()
+    release = '99.0.0'
+    await d.getByRole('button', { name: '업데이트 확인' }).click()
+    await d.getByRole('button', { name: '99.0.0 버전으로 업데이트' }).waitFor()
+    await shot('u-옵션')
+    await page.keyboard.press('Escape')
+    const go = page.locator('.ribbon').getByRole('button', { name: '99.0.0 버전으로 업데이트' })
+    await shot('u-단추')
+    await fits()
+    await go.click()
+    await page.getByRole('alert').getByText('받은 파일이 올바르지 않아').waitFor()
+    assert.ok(!existsSync(mark))
+    broken = false
+    await page.keyboard.press('Control+n')
+    // 저장하지 못하면 묻고, 계속 편집하면 설치하지 않는다
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox })
+    await rename(folder, `${folder}-옮김`)
+    await writeFile(folder, '폴더가 아님')
+    await page.getByLabel('제목', { exact: true }).fill('업데이트 직전에 쓴 글')
+    await go.click()
+    const again = button('다시 시작해 업데이트')
+    await again.waitFor()
+    assert.ok(!existsSync(mark))
+    assert.equal(await page.getByLabel('제목', { exact: true }).inputValue(), '업데이트 직전에 쓴 글')
+    await rm(folder)
+    await rename(`${folder}-옮김`, folder)
+    const gone = new Promise((ok) => app.process().once('exit', ok))
+    await again.click()
+    await gone
+    for (const until = Date.now() + 5000; !existsSync(mark); await new Promise((ok) => setTimeout(ok, 50))) assert.ok(Date.now() < until)
+    assert.equal((await readFile(mark, 'utf8')).trim(), '/S --updated --force-run')
+    assert.ok((await disk()).some((p) => p.title === '업데이트 직전에 쓴 글'))
+  })
+  await step('켜기만 해도 새 버전을 알리고, 자동 확인을 끄면 알리지 않는다', async () => {
+    const go = () => page.locator('.ribbon').getByRole('button', { name: '99.0.0 버전으로 업데이트' })
+    for (let i = 0; i < 3; i++) {
+      await launch()
+      await go().waitFor()
+      if (i === 2) {
+        await menu('옵션')
+        const auto = page.getByRole('dialog').getByRole('checkbox')
+        await auto.click()
+        await page.waitForFunction(() => !document.querySelector<HTMLInputElement>('dialog input[type=checkbox]')!.checked)
+      }
+      await app.close()
+    }
+    await launch()
+    await page.waitForTimeout(1000)
+    assert.equal(await go().count(), 0)
   })
   const bad = errors.filter((e) => !/Failed to load resource|(bootstrapcdn|jsdelivr).*violates|violates.*(bootstrapcdn|jsdelivr)/s.test(e)) // 마크다운 카드가 외부에서 아이콘과 사전을 받으려는 것은 일부러 막는다
   assert.deepEqual([...new Set(bad)], [])
   console.log('모두 통과')
 } finally {
   await app!.close().catch(() => {})
+  updates.close()
 }
 process.exit(process.exitCode ?? 0)

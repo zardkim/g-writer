@@ -20,10 +20,13 @@ API 키는 메인에만 있습니다. 화면에는 넘기지 않습니다.
 | `src/main/store.ts` | 글과 설정 저장 |
 | `src/main/ghost.ts` | 토큰 발급과 Admin API 요청 |
 | `src/main/publisher.ts` | 파일 올리기, 글 보내기, 충돌 확인 |
+| `src/main/update.ts` | 새 버전 확인, 내려받기, 교체 |
 | `src/main/replace.ts` | 임시 파일에 쓰고 바꿔치기 |
 | `src/preload/preload.ts` | 화면에 내어 주는 명령의 목록 |
 | `src/renderer/App.tsx` | 전체 화면, 파일 메뉴, 리본 |
 | `src/renderer/Panel.tsx` | 글 속성 띠와 오른쪽 창 |
+| `src/renderer/dialogs.tsx` | 연결 마법사, 옵션, 글 목록 등의 창 |
+| `src/renderer/Tooltip.tsx` | 툴팁 |
 | `src/renderer/koenig.ts` | 리본과 편집기 연결 |
 | `src/shared` | 형식, 테마 색, 번역 |
 
@@ -49,6 +52,16 @@ DB를 쓰지 않습니다. 글 하나가 폴더 하나입니다.
 4. 글을 만들거나 고치고, 받은 글 ID와 `updated_at`을 저장합니다.
 
 응답을 받지 못하면 글이 두 번 만들어질 수 있습니다. 그래서 다음에 보내기 전에 제목과 본문이 같은 글이 이미 생겼는지 확인합니다.
+
+## 업데이트
+
+켤 때와 6시간마다 GitHub의 최신 릴리스를 확인합니다. Gitea의 릴리스에는 파일의 SHA-256이 없어 GitHub를 봅니다.
+
+1. 이 컴퓨터용 파일을 받아 크기와 SHA-256을 확인합니다.
+2. 창을 닫을 때와 같은 방식으로 글을 저장합니다. 저장하지 못해 사용자가 계속 편집하기로 하면 설치를 미룹니다.
+3. Windows는 설치 파일을 조용히 실행합니다. Mac은 앱이 꺼진 뒤 스크립트가 새 앱으로 바꾸고, 실패하면 원래 앱을 되돌립니다. 기록은 `~/Library/Logs/g-writer-update.log`에 있습니다.
+
+Mac 앱은 유료 서명이 없어 Electron의 기본 자동 업데이트를 쓸 수 없습니다.
 
 ## 알아 둘 점
 

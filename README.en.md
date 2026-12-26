@@ -34,21 +34,36 @@ Download from [Gitea releases](https://gitea.nurilab.pe.kr/nuricom/g-writer/rele
 The app isn't signed with a paid certificate, so you'll see a warning the first time.
 
 - **Windows:** Choose **More info**, then **Run anyway**.
-- **Mac:** Move the app to Applications and open it once. Then open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Mac:** Move the app to Applications. Before you open it for the first time, run this in **Terminal**:
+
+  ```bash
+  xattr -cr "/Applications/g-writer.app"
+  ```
+
+  It removes the quarantine mark macOS puts on downloaded apps. Without it, the app won't open.
+
+### Updates
+
+When a new version is out, an **Update** button appears at the top right. Choose it to download and install the new version and restart the app. Your post is saved first. In **File → Options** you can check for updates yourself or turn off automatic checks.
+
+- Versions up to 0.2.2 don't have this, so install the new version yourself once.
+- If the app can't replace itself, for example when you use `x64.zip` or keep the Mac app where it can't be changed, the button opens the download page.
 
 ## Connect your blog
+
+A setup wizard opens the first time you start the app. Have your blog address and an Admin API key ready.
 
 1. In Ghost Admin, open **Settings → Integrations**.
 2. Choose **Add custom integration** and name it `g-writer`.
 3. Copy the **Admin API key**.
-4. In the app, open **Blog account → Connect blog** and enter the blog address and the key.
+4. Enter the blog address and the key in the wizard and choose **Connect**. A message tells you the result.
 
-You can write without connecting.
+You can write without connecting. To connect later or change the connection, use **Blog account → Connect blog**.
 
 ## Privacy
 
 - The API key gives access to member data as well as posts. The app encrypts it with your operating system's secure storage and keeps it only on this computer.
-- The app talks to the blog you connect and collects no usage data. Embeds in a post, such as videos, may load content from their own sites.
+- The app talks to the blog you connect and collects no usage data. It also asks GitHub whether there's a new version, which you can turn off in Options. Embeds in a post, such as videos, may load content from their own sites.
 
 ## Known limits
 

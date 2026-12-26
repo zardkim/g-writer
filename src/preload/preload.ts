@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { Api, Bridge, Command } from '../shared/api.ts'
+import type { Api, Bridge, Command, UpdateView } from '../shared/api.ts'
 
-const NAMES = ['state', 'setSettings', 'connect', 'disconnect', 'ping', 'posts', 'newPost', 'openPost', 'savePost', 'trashPost', 'remotePosts', 'openRemote', 'pullPost', 'sendPost', 'tags', 'oembed', 'openOutside', 'licenses', 'edit', 'quit', 'flushed'] as const satisfies (keyof Api)[]
+const NAMES = ['state', 'setSettings', 'connect', 'disconnect', 'ping', 'posts', 'newPost', 'openPost', 'savePost', 'trashPost', 'remotePosts', 'openRemote', 'pullPost', 'sendPost', 'tags', 'oembed', 'openOutside', 'openKeys', 'licenses', 'checkUpdate', 'runUpdate', 'edit', 'quit', 'flushed'] as const satisfies (keyof Api)[]
 // 새 기능을 Api에 넣고 여기에 빠뜨리면 컴파일하지 않는다
 const everything: Exclude<keyof Api, (typeof NAMES)[number]> extends never ? true : never = true
 void everything
@@ -22,6 +22,11 @@ const bridge = {
     const on = (_e: unknown, c: Command) => listener(c)
     ipcRenderer.on('command', on)
     return () => void ipcRenderer.off('command', on)
+  },
+  onUpdate(listener: (u: UpdateView) => void) {
+    const on = (_e: unknown, u: UpdateView) => listener(u)
+    ipcRenderer.on('update', on)
+    return () => void ipcRenderer.off('update', on)
   },
 } as Bridge
 contextBridge.exposeInMainWorld('gw', bridge)

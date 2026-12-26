@@ -2,18 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { plainLexical, type Content, type EditCommand, type PostView, type Resolve, type SendMode, type SendResult, type Settings, type State, type Summary, type Tag } from '../shared/api.ts'
 import { getLang, m, setLang, t } from '../shared/i18n.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
-import { AboutDialog, ConflictDialog, ConnectDialog, OpenDialog, OptionsDialog, PublishDialog } from './dialogs.tsx'
+import { AboutDialog, ConflictDialog, ConnectDialog, OpenDialog, OptionsDialog, PublishDialog, UpdateButton, WelcomeDialog } from './dialogs.tsx'
 import { Editor, IMAGE_ACCEPT } from './Editor.tsx'
 import { Icon, Logo, type IconName } from './icons.tsx'
 import { unknownCards, type Block, type Card, type Format, type Look, type Ribbon } from './koenig.ts'
 import { Band, Panel } from './Panel.tsx'
+import { Tooltips } from './Tooltip.tsx'
 import { errorText, STATUS } from './ui.tsx'
 
 const mac = window.gw.platform === 'darwin'
 const keys = (k: string) => (mac ? `⌘${k}` : `Ctrl+${k}`)
 const contentOf = (p: PostView): Content => ({ title: p.title, lexical: p.lexical, tags: p.tags, featureImage: p.featureImage, slug: p.slug, excerpt: p.excerpt, metaTitle: p.metaTitle, metaDescription: p.metaDescription, visibility: p.visibility })
 
-type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'options' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
+type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'options' } | { kind: 'welcome' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
 type Tab = 'home' | 'insert' | 'blog'
 type SaveState = 'saved' | 'waiting' | 'saving' | 'failed'
 
@@ -26,7 +27,8 @@ export function App({ first, start }: { first: State; start: PostView }) {
   const [epoch, setEpoch] = useState(0)
   const [ribbon, setRibbon] = useState<Ribbon>()
   const [tab, setTab] = useState<Tab>('home')
-  const [ask, setAsk] = useState<Ask>()
+  const [ask, setAsk] = useState<Ask | undefined>(first.blog || first.settings.welcomed ? undefined : { kind: 'welcome' })
+  const [update, setUpdate] = useState(first.update)
   const [saving, setSaving] = useState<SaveState>('saved')
   const [sending, setSending] = useState<SendMode>()
   const [notice, setNotice] = useState<{ text: string; bad?: boolean; save?: boolean }>()
@@ -176,7 +178,10 @@ export function App({ first, start }: { first: State; start: PostView }) {
     else if (c === 'new') blank()
     else if (c === 'open') setAsk({ kind: 'open', first: 'local' })
     else if (c === 'save') { now.current.changed = true; void flush().catch(() => {}) }
-    else setAsk({ kind: 'options' })
+    else {
+      setAsk({ kind: 'options' })
+      if (c === 'update') void window.gw.checkUpdate()
+    }
   }), [blank, flush])
   useEffect(() => {
     if (mac) return // 맥은 메뉴 막대가 처리한다
@@ -195,6 +200,15 @@ export function App({ first, start }: { first: State; start: PostView }) {
     const id = setTimeout(() => setNotice(undefined), 5000)
     return () => clearTimeout(id)
   }, [notice])
+  useEffect(() => {
+    const off = window.gw.onUpdate(setUpdate)
+    void window.gw.state().then((s) => setUpdate(s.update)) // 화면을 그리는 동안 온 것을 놓치지 않는다
+    return off
+  }, [])
+  const seen = useRef(false)
+  seen.current = ask?.kind === 'options' // 옵션 창은 오류를 그 안에서 보여 준다
+  useEffect(() => { if (update.error && !seen.current) setNotice({ text: update.error, bad: true }) }, [update.error])
+  const runUpdate = () => void window.gw.runUpdate().catch((e: unknown) => setNotice({ text: errorText(e), bad: true }))
   useEffect(() => { document.documentElement.lang = state.lang }, [state.lang])
   useEffect(() => { document.title = `${content.title || t('제목 없음')} - g-writer` }, [content.title])
 
@@ -211,53 +225,54 @@ export function App({ first, start }: { first: State; start: PostView }) {
     <div className="app">
       <div className="titlebar">
         <span className="brand"><Logo /></span>
-        <Quick icon="save" label={t('저장 ({0})', keys('S'))} onClick={save} />
-        <Quick icon="undo" label={t('실행 취소 ({0})', keys('Z'))} onClick={() => ribbon?.undo()} />
-        <Quick icon="redo" label={t('다시 실행 ({0})', mac ? '⇧⌘Z' : 'Ctrl+Shift+Z')} onClick={() => ribbon?.redo()} />
+        <Quick icon="save" label={t('저장 ({0})', keys('S'))} desc={t('지금 바로 저장합니다. 쓰는 동안에도 자동으로 저장됩니다')} onClick={save} />
+        <Quick icon="undo" label={t('실행 취소 ({0})', keys('Z'))} desc={t('방금 고친 것을 되돌립니다')} onClick={() => ribbon?.undo()} />
+        <Quick icon="redo" label={t('다시 실행 ({0})', mac ? '⇧⌘Z' : 'Ctrl+Shift+Z')} desc={t('되돌린 것을 다시 합니다')} onClick={() => ribbon?.redo()} />
         <i className="line" />
-        <Quick icon="newPost" label={t('새 글 ({0})', keys('N'))} onClick={blank} />
-        <Quick icon="open" label={t('글 열기 ({0})', keys('O'))} onClick={() => setAsk({ kind: 'open', first: 'local' })} />
-        <Quick icon="publish" label={t('블로그에 발행')} disabled={!!sending} onClick={() => wantSend('publish')} />
-        <span className="doc clip">{content.title || t('제목 없음')} - g-writer</span>
+        <Quick icon="newPost" label={t('새 글 ({0})', keys('N'))} desc={t('빈 글을 엽니다. 지금 글은 저장됩니다')} onClick={blank} />
+        <Quick icon="open" label={t('글 열기 ({0})', keys('O'))} desc={t('내 컴퓨터나 블로그의 글을 엽니다')} onClick={() => setAsk({ kind: 'open', first: 'local' })} />
+        <Quick icon="publish" label={t('블로그에 발행')} desc={t('확인 창에서 한 번 더 묻습니다')} disabled={!!sending} onClick={() => wantSend('publish')} />
+        <span className="doc clip" data-tip={content.title || t('제목 없음')}>{content.title || t('제목 없음')} - g-writer</span>
       </div>
 
       {/* 리본을 눌러도 본문의 선택이 풀리지 않게 한다 */}
       <div className="ribbon" onMouseDown={(e) => { if (!(e.target as Element).closest('input,select')) e.preventDefault() }}>
         <div className="tabrow">
           <FileMenu current={post.id} onOpen={(id) => void go(() => window.gw.openPost(id)).catch((e: unknown) => setNotice({ text: errorText(e), bad: true }))} items={[
-            ['newPost', t('새 글'), blank], ['open', t('글 열기'), () => setAsk({ kind: 'open', first: 'local' })], ['save', t('저장'), save], undefined,
-            ['publish', live ? t('수정 발행') : t('발행'), () => wantSend('publish')], ...(live ? [] : [['draft', t('초안 전송'), () => wantSend('draft')] as MenuItem]), undefined,
-            ['settings', t('옵션'), () => setAsk({ kind: 'options' })], ['file', t('앱 정보'), () => setAsk({ kind: 'about' })], ['quit', t('끝내기'), () => void window.gw.quit()],
+            ['newPost', t('새 글'), blank, t('빈 글을 엽니다. 지금 글은 저장됩니다')], ['open', t('글 열기'), () => setAsk({ kind: 'open', first: 'local' }), t('내 컴퓨터나 블로그의 글을 엽니다')], ['save', t('저장'), save, t('지금 바로 저장합니다. 쓰는 동안에도 자동으로 저장됩니다')], undefined,
+            ['publish', live ? t('수정 발행') : t('발행'), () => wantSend('publish'), t('확인 창에서 한 번 더 묻습니다')], ...(live ? [] : [['draft', t('초안 전송'), () => wantSend('draft'), t('공개하지 않고 블로그에 초안으로 보냅니다')] as MenuItem]), undefined,
+            ['settings', t('옵션'), () => setAsk({ kind: 'options' }), t('언어, 화면, 블로그, 업데이트를 바꿉니다')], ['file', t('앱 정보'), () => setAsk({ kind: 'about' }), t('버전과 사용한 오픈소스를 봅니다')], ['quit', t('끝내기'), () => void window.gw.quit(), t('글을 저장하고 앱을 닫습니다')],
           ]} />
-          <div role="tablist" aria-label={t('리본')}>{([['home', t('홈')], ['insert', t('삽입')], ['blog', t('블로그 계정')]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <div role="tablist" aria-label={t('리본')}>{([['home', t('홈'), t('서식을 넣고 글을 보냅니다')], ['insert', t('삽입'), t('사진, 동영상, 북마크 같은 카드를 넣습니다')], ['blog', t('블로그 계정'), t('블로그를 연결하고 블로그의 글을 엽니다')]] as const).map(([k, l, d]) => <button key={k} type="button" data-tip={tipOf(l, d)} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+          <UpdateButton update={update} disabled={!!sending} onRun={runUpdate} />
         </div>
         <div className="tools" role="tabpanel">
           {tab === 'home' && <Home ribbon={ribbon} publish={
             <Group name={t('게시')}>
-              <Big icon="publish" label={publishLabel} disabled={!!sending} onClick={() => wantSend('publish')} />
+              <Big icon="publish" label={publishLabel} desc={live ? t('블로그의 글을 지금 내용으로 바꿉니다. 확인 창에서 한 번 더 묻습니다') : t('블로그에 공개합니다. 확인 창에서 한 번 더 묻습니다')} disabled={!!sending} onClick={() => wantSend('publish')} />
               <div className="stack">
-                <button type="button" className="combo" title={t('블로그 연결')} onClick={() => setAsk({ kind: 'connect' })}><Icon name="web" size={15} /><span className="clip">{state.blog?.title ?? t('블로그 연결')}</span><Icon name="down" size={13} /></button>
-                <Small icon="draft" label={sending === 'draft' ? t('보내는 중…') : t('초안 전송')} disabled={!!sending || live} onClick={() => wantSend('draft')} />
+                <button type="button" className="combo" data-tip={state.blog ? tipOf(state.blog.title, t('글을 보낼 블로그입니다. 누르면 연결을 바꿉니다')) : t('블로그 연결\n블로그 주소와 API 키를 넣거나 바꿉니다')} onClick={() => setAsk({ kind: 'connect' })}><Icon name="web" size={15} /><span className="clip">{state.blog?.title ?? t('블로그 연결')}</span><Icon name="down" size={13} /></button>
+                <Small icon="draft" label={sending === 'draft' ? t('보내는 중…') : t('초안 전송')} desc={live ? t('이미 발행한 글입니다. 수정 발행을 쓰세요') : t('공개하지 않고 블로그에 초안으로 보냅니다')} disabled={!!sending || live} onClick={() => wantSend('draft')} />
               </div>
             </Group>} />}
           {tab === 'insert' && <Insert ribbon={ribbon} />}
           {tab === 'blog' && <>
-            <Group name={t('글')}><Big icon="download" label={t('블로그 글 열기')} onClick={() => setAsk(state.blog ? { kind: 'open', first: 'blog' } : { kind: 'connect' })} /><Big icon="web" label={t('웹에서 보기')} disabled={!post.remote} onClick={() => outside('post')} /></Group>
-            <Group name={t('바로 가기')}><Big icon="admin" label={t('Ghost 관리자')} disabled={!state.blog} onClick={() => outside('admin')} /><Big icon="refresh" label={t('태그 새로 고침')} disabled={!state.blog} onClick={() => void loadTags().then(() => setNotice({ text: t('태그를 새로 가져왔습니다') }), (e: unknown) => setNotice({ text: errorText(e), bad: true }))} /></Group>
-            <Group name={t('블로그')}><Big icon="settings" label={t('블로그 연결')} onClick={() => setAsk({ kind: 'connect' })} /></Group>
+            <Group name={t('글')}><Big icon="download" label={t('블로그 글 열기')} desc={t('블로그에 있는 초안과 발행한 글을 봅니다')} onClick={() => setAsk(state.blog ? { kind: 'open', first: 'blog' } : { kind: 'connect' })} /><Big icon="web" label={t('웹에서 보기')} desc={t('이 글을 브라우저로 엽니다. 블로그에 보낸 글만 됩니다')} disabled={!post.remote} onClick={() => outside('post')} /></Group>
+            <Group name={t('바로 가기')}><Big icon="admin" label={t('Ghost 관리자')} desc={t('관리자 화면을 브라우저로 엽니다')} disabled={!state.blog} onClick={() => outside('admin')} /><Big icon="refresh" label={t('태그 새로 고침')} desc={t('블로그의 태그 목록을 다시 가져옵니다')} disabled={!state.blog} onClick={() => void loadTags().then(() => setNotice({ text: t('태그를 새로 가져왔습니다') }), (e: unknown) => setNotice({ text: errorText(e), bad: true }))} /></Group>
+            <Group name={t('블로그')}><Big icon="settings" label={t('블로그 연결')} desc={t('블로그 주소와 API 키를 넣거나 바꿉니다')} onClick={() => setAsk({ kind: 'connect' })} /></Group>
           </>}
         </div>
       </div>
       {unknown.length === 0 && <Band key={epoch} content={content} tags={tags} open={state.settings.panel} onChange={change} onOpen={() => set({ panel: !state.settings.panel })} />}
 
-      {notice && <div className={`notice${notice.bad ? ' bad' : ''}`} role={notice.bad ? 'alert' : 'status'}><span>{notice.text}</span><button type="button" className="plain square" aria-label={t('알림 닫기')} onClick={() => setNotice(undefined)}><Icon name="close" size={14} /></button></div>}
+      {notice && <div className={`notice${notice.bad ? ' bad' : ''}`} role={notice.bad ? 'alert' : 'status'}><span>{notice.text}</span><button type="button" className="plain square" data-tip={t('알림 닫기')} aria-label={t('알림 닫기')} onClick={() => setNotice(undefined)}><Icon name="close" size={14} /></button></div>}
 
       <div className="body">
         <main>
           {unknown.length > 0
-            ? <div className="blocked"><h2>{t('이 글은 앱에서 고칠 수 없습니다')}</h2><p>{t('앱이 모르는 카드가 있습니다: {0}', unknown.join(', '))}<br />{t('내용이 빠지지 않도록 열지 않았습니다. Ghost 관리자에서 고치세요.')}</p><button type="button" onClick={() => outside('admin')}>{t('Ghost 관리자 열기')}</button></div>
+            ? <div className="blocked"><h2>{t('이 글은 앱에서 고칠 수 없습니다')}</h2><p>{t('앱이 모르는 카드가 있습니다: {0}', unknown.join(', '))}<br />{t('내용이 빠지지 않도록 열지 않았습니다. Ghost 관리자에서 고치세요.')}</p><button type="button" data-tip={t('Ghost 관리자 열기\n이 글을 브라우저에서 고칩니다')} onClick={() => outside('admin')}>{t('Ghost 관리자 열기')}</button></div>
             : <div className="paper">
-              <textarea ref={title} className="title" rows={1} aria-label={t('제목')} placeholder={t('제목을 입력하세요')} maxLength={255} value={content.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') })}
+              <textarea data-tip={t('제목\nEnter를 누르면 본문으로 넘어갑니다')} ref={title} className="title" rows={1} aria-label={t('제목')} placeholder={t('제목을 입력하세요')} maxLength={255} value={content.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') })}
                 onKeyDown={(e) => { if (!e.nativeEvent.isComposing && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === content.title.length))) { e.preventDefault(); ribbon?.focus('top') } }} />
               <Editor key={epoch} postId={post.id} lexical={now.current.content.lexical} dark={dark} siteUrl={blogUrl ?? ''} placeholder={t('본문을 입력하세요. / 를 누르면 카드를 넣을 수 있습니다')} onRibbon={setRibbon} onChange={typed} onTop={toTitle} />
               <div className="below" onClick={() => ribbon?.focus('bottom')} />
@@ -267,25 +282,27 @@ export function App({ first, start }: { first: State; start: PostView }) {
       </div>
 
       <footer className="status">
-        <span>{t(STATUS[post.remote?.status ?? 'local'])}{post.remote && (post.dirty || saving !== 'saved') ? t(' · 보내지 않은 수정 있음') : ''}</span>
-        <span role="status">{{ saved: post.savedAt ? t('저장됨') : t('새 글'), waiting: t('저장 중…'), saving: t('저장 중…'), failed: t('저장하지 못함') }[saving]}</span>
+        <span data-tip={post.remote ? t('글의 상태\n블로그에 보낸 글입니다') : t('글의 상태\n아직 블로그에 보내지 않은 글입니다')}>{t(STATUS[post.remote?.status ?? 'local'])}{post.remote && (post.dirty || saving !== 'saved') ? t(' · 보내지 않은 수정 있음') : ''}</span>
+        <span role="status" data-tip={t('저장 상태\n입력을 멈추면 내 컴퓨터에 자동으로 저장됩니다')}>{{ saved: post.savedAt ? t('저장됨') : t('새 글'), waiting: t('저장 중…'), saving: t('저장 중…'), failed: t('저장하지 못함') }[saving]}</span>
         <Count ribbon={ribbon} />
-        <button type="button" className="plain" onClick={() => setAsk({ kind: 'connect' })}>{!state.blog ? t('블로그를 연결하세요') : `${state.blog.title} · ${online === undefined ? t('확인 중') : online ? t('연결됨') : t('오프라인')}`}</button>
+        <button type="button" className="plain" data-tip={t('블로그 연결\n블로그 주소와 API 키를 넣거나 바꿉니다')} onClick={() => setAsk({ kind: 'connect' })}>{!state.blog ? t('블로그를 연결하세요') : `${state.blog.title} · ${online === undefined ? t('확인 중') : online ? t('연결됨') : t('오프라인')}`}</button>
       </footer>
 
-      {ask?.kind === 'options' && <OptionsDialog state={state} onSet={set} onConnect={() => setAsk({ kind: 'connect' })} onFolder={() => outside('folder')} onClose={() => setAsk(undefined)} />}
+      {ask?.kind === 'options' && <OptionsDialog state={state} update={update} sending={!!sending} onUpdate={runUpdate} onSet={set} onConnect={() => setAsk({ kind: 'connect' })} onFolder={() => outside('folder')} onClose={() => setAsk(undefined)} />}
+      {ask?.kind === 'welcome' && <WelcomeDialog state={state} onState={setState} onSet={set} onClose={() => { set({ welcomed: true }); setAsk(undefined); title.current?.focus() }} />}
       {ask?.kind === 'about' && <AboutDialog version={state.version} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'connect' && <ConnectDialog state={state} onState={setState} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'open' && <OpenDialog connected={!!state.blog} first={ask.first} current={post.id} onOpen={go} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'publish' && <PublishDialog content={content} blog={state.blog!.title} live={live} onGo={() => void send('publish')} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'conflict' && <ConflictDialog result={ask.result} mode={ask.mode} onSend={(m, r) => void send(m, r)} onClose={() => setAsk(undefined)} onPull={() => { setAsk(undefined); void go(() => window.gw.pullPost(post.id)).catch((e: unknown) => setNotice({ text: errorText(e), bad: true })) }} />}
+      <Tooltips />
     </div>
   )
 }
 
 // ---- 리본 ----
 
-type MenuItem = [IconName, string, () => void]
+type MenuItem = [IconName, string, () => void, string]
 /** 파란 파일 단추의 메뉴. 왼쪽은 명령, 오른쪽은 최근 글이다 */
 function FileMenu({ items, current, onOpen }: { items: (MenuItem | undefined)[]; current: string; onOpen: (id: string) => void }) {
   const [open, setOpen] = useState(false)
@@ -310,29 +327,30 @@ function FileMenu({ items, current, onOpen }: { items: (MenuItem | undefined)[];
   const run = (f: () => void) => { setOpen(false); f() }
   return (
     <div className="filemenu" ref={box} onKeyDown={key}>
-      <button type="button" className="file" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{t('파일')}<Icon name="down" size={13} /></button>
+      <button type="button" className="file" data-tip={tipOf(t('파일'), t('새 글, 열기, 저장, 발행, 옵션과 최근 글'))} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{t('파일')}<Icon name="down" size={13} /></button>
       {open && <div className="menu" role="menu" aria-label={t('파일')}>
-        <div>{items.map((i, n) => (i ? <button key={n} type="button" role="menuitem" onClick={() => run(i[2])}><Icon name={i[0]} size={20} />{i[1]}</button> : <hr key={n} />))}</div>
-        <div className="recent"><h3>{t('최근 글')}</h3>{recent.map((p) => <button key={p.id} type="button" role="menuitem" disabled={p.id === current} onClick={() => run(() => onOpen(p.id))}><span className="clip">{p.title || t('제목 없음')}</span></button>)}</div>
+        <div>{items.map((i, n) => (i ? <button key={n} type="button" role="menuitem" data-tip={tipOf(i[1], i[3])} onClick={() => run(i[2])}><Icon name={i[0]} size={20} />{i[1]}</button> : <hr key={n} />))}</div>
+        <div className="recent"><h3>{t('최근 글')}</h3>{recent.map((p) => <button key={p.id} type="button" role="menuitem" data-tip={tipOf(p.title || t('제목 없음'), p.id === current ? t('지금 열려 있는 글입니다') : t('이 글을 엽니다'))} disabled={p.id === current} onClick={() => run(() => onOpen(p.id))}><span className="clip">{p.title || t('제목 없음')}</span></button>)}</div>
       </div>}
     </div>
   )
 }
-function Quick({ icon, label, disabled, onClick }: { icon: IconName; label: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" className="plain square quick" aria-label={label} title={label} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}><Icon name={icon} size={16} /></button>
+const tipOf = (name: string, desc?: string) => (desc ? `${name}\n${desc}` : name)
+function Quick({ icon, label, desc, disabled, onClick }: { icon: IconName; label: string; desc: string; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="plain square quick" aria-label={label} data-tip={tipOf(label, desc)} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}><Icon name={icon} size={16} /></button>
 }
 /** less: 창이 좁을 때 숨기는 순서. 다른 탭이나 단축키로도 할 수 있는 것에만 쓴다 */
 function Group({ name, less, children }: { name: string; less?: 1 | 2 | 3; children: ReactNode }) {
   return <div className={`group${less ? ` less${less}` : ''}`} role="group" aria-label={name}><div>{children}</div><small aria-hidden="true">{name}</small></div>
 }
-function Big({ icon, label, tip, disabled, onClick }: { icon: IconName; label: string; tip?: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" className="big" disabled={disabled} title={tip ? `${label} (${tip})` : label} onClick={onClick}><Icon name={icon} size={26} /><span>{label}</span></button>
+function Big({ icon, label, tip, desc, disabled, onClick }: { icon: IconName; label: string; tip?: string; desc: string; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="big" disabled={disabled} data-tip={tipOf(tip ? `${label} (${tip})` : label, desc)} onClick={onClick}><Icon name={icon} size={26} /><span>{label}</span></button>
 }
-function Small({ icon, label, disabled, onClick }: { icon: IconName; label: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" className="small" disabled={disabled} onClick={onClick}><Icon name={icon} size={16} />{label}</button>
+function Small({ icon, label, tip, desc, disabled, onClick }: { icon: IconName; label: string; tip?: string; desc: string; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="small" data-tip={tipOf(tip ? `${label} (${tip})` : label, desc)} disabled={disabled} onClick={onClick}><Icon name={icon} size={16} />{label}</button>
 }
-function Toggle({ icon, label, on, disabled, onClick }: { icon: IconName; label: string; on?: boolean; disabled: boolean; onClick: () => void }) {
-  return <button type="button" className="toggle" aria-label={label} title={label} aria-pressed={on} disabled={disabled} onClick={onClick}><Icon name={icon} size={17} /></button>
+function Toggle({ icon, label, desc, on, disabled, onClick }: { icon: IconName; label: string; desc: string; on?: boolean; disabled: boolean; onClick: () => void }) {
+  return <button type="button" className="toggle" aria-label={label} data-tip={tipOf(label, desc)} aria-pressed={on} disabled={disabled} onClick={onClick}><Icon name={icon} size={17} /></button>
 }
 function useLook(ribbon: Ribbon | undefined): Look {
   const [look, setLook] = useState<Look>({ formats: [], block: '' })
@@ -346,32 +364,32 @@ function useLook(ribbon: Ribbon | undefined): Look {
 }
 function Pictures({ ribbon }: { ribbon: Ribbon | undefined }) {
   const input = useRef<HTMLInputElement>(null)
-  return <><input ref={input} type="file" hidden multiple accept={IMAGE_ACCEPT} data-testid="picture-file" onChange={(e) => { ribbon?.files([...(e.target.files ?? [])]); e.target.value = '' }} /><Big icon="image" label={t('사진')} disabled={!ribbon} onClick={() => input.current?.click()} /></>
+  return <><input ref={input} type="file" hidden multiple accept={IMAGE_ACCEPT} data-testid="picture-file" onChange={(e) => { ribbon?.files([...(e.target.files ?? [])]); e.target.value = '' }} /><Big icon="image" label={t('사진')} desc={t('여러 장을 한 번에 고를 수 있습니다. 끌어 놓거나 붙여넣어도 됩니다')} disabled={!ribbon} onClick={() => input.current?.click()} /></>
 }
-const FORMATS: [Format, IconName, string][][] = [[['bold', 'bold', m('굵게')], ['italic', 'italic', m('기울임')], ['underline', 'underline', m('밑줄')], ['strikethrough', 'strikethrough', m('취소선')]], [['subscript', 'subscript', m('아래 첨자')], ['superscript', 'superscript', m('위 첨자')], ['highlight', 'highlight', m('형광펜')], ['code', 'code', m('코드 글자')]]]
-const LISTS: [Block, IconName, string][] = [['bullet', 'bullet', m('글머리 목록')], ['number', 'number', m('번호 목록')], ['quote', 'quote', m('인용')]]
-const STYLES: [Block, string][] = [['paragraph', m('본문')], ['h2', m('제목 1')], ['h3', m('제목 2')], ['h4', m('제목 3')]]
+const FORMATS: [Format, IconName, string, string][][] = [[['bold', 'bold', m('굵게'), m('두껍게 씁니다')], ['italic', 'italic', m('기울임'), m('글자를 기울입니다')], ['underline', 'underline', m('밑줄'), m('글자 아래에 줄을 긋습니다')], ['strikethrough', 'strikethrough', m('취소선'), m('글자 가운데에 줄을 긋습니다')]], [['subscript', 'subscript', m('아래 첨자'), m('H₂O처럼 아래에 작게 씁니다')], ['superscript', 'superscript', m('위 첨자'), m('m²처럼 위에 작게 씁니다')], ['highlight', 'highlight', m('형광펜'), m('글자에 색을 칠해 강조합니다')], ['code', 'code', m('코드 글자'), m('명령이나 코드를 고정폭 글꼴로 씁니다')]]]
+const LISTS: [Block, IconName, string, string][] = [['bullet', 'bullet', m('글머리 목록'), m('점으로 시작하는 목록을 만듭니다')], ['number', 'number', m('번호 목록'), m('번호가 붙는 목록을 만듭니다')], ['quote', 'quote', m('인용'), m('다른 글을 옮겨 적을 때 씁니다')]]
+const STYLES: [Block, string, string][] = [['paragraph', m('본문'), m('보통 글입니다')], ['h2', m('제목 1'), m('글을 나누는 가장 큰 제목입니다')], ['h3', m('제목 2'), m('제목 1 아래의 제목입니다')], ['h4', m('제목 3'), m('가장 작은 제목입니다')]]
 function Home({ ribbon, publish }: { ribbon: Ribbon | undefined; publish: ReactNode }) {
   const look = useLook(ribbon)
   const off = !ribbon
   const edit = (c: EditCommand) => void window.gw.edit(c)
   return <>
-    <Group name={t('클립보드')} less={3}><Big icon="paste" label={t('붙여넣기')} tip={keys('V')} onClick={() => edit('paste')} /><div className="stack"><Small icon="cut" label={t('잘라내기')} onClick={() => edit('cut')} /><Small icon="copy" label={t('복사')} onClick={() => edit('copy')} /></div></Group>
+    <Group name={t('클립보드')} less={3}><Big icon="paste" label={t('붙여넣기')} desc={t('복사한 글이나 화면 캡처를 넣습니다')} tip={keys('V')} onClick={() => edit('paste')} /><div className="stack"><Small icon="cut" label={t('잘라내기')} tip={keys('X')} desc={t('선택한 것을 옮기려고 떼어 냅니다')} onClick={() => edit('cut')} /><Small icon="copy" label={t('복사')} tip={keys('C')} desc={t('선택한 것을 복사합니다')} onClick={() => edit('copy')} /></div></Group>
     {publish}
-    <Group name={t('글꼴')}><div className="stack">{FORMATS.map((row, i) => <div key={i}>{row.map(([f, icon, l]) => <Toggle key={f} icon={icon} label={t(l)} on={look.formats.includes(f)} disabled={off} onClick={() => ribbon?.format(f)} />)}{i === 0 && <Toggle icon="clear" label={t('서식 지우기')} disabled={off} onClick={() => ribbon?.clear()} />}</div>)}</div></Group>
-    <Group name={t('단락')}>{LISTS.map(([b, icon, l]) => <Toggle key={b} icon={icon} label={t(l)} on={look.block === b} disabled={off} onClick={() => ribbon?.block(b)} />)}</Group>
-    <Group name={t('HTML 스타일')}><div className="gallery">{STYLES.map(([b, l]) => <button key={b} type="button" className={`style ${b}`} aria-pressed={look.block === b} disabled={off} onClick={() => ribbon?.block(b)}>{t(l)}</button>)}</div></Group>
-    <Group name={t('삽입')} less={2}><Big icon="link" label={t('하이퍼링크')} tip={t('글자를 선택하고 {0}', keys('K'))} disabled={off} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} /><Big icon="video" label={t('동영상')} disabled={off} onClick={() => ribbon?.card('video')} /></Group>
-    <Group name={t('편집')} less={1}><Big icon="selectAll" label={t('모두 선택')} tip={keys('A')} onClick={() => edit('selectAll')} /></Group>
+    <Group name={t('글꼴')}><div className="stack">{FORMATS.map((row, i) => <div key={i}>{row.map(([f, icon, l, d]) => <Toggle key={f} icon={icon} label={t(l)} desc={t(d)} on={look.formats.includes(f)} disabled={off} onClick={() => ribbon?.format(f)} />)}{i === 0 && <Toggle icon="clear" label={t('서식 지우기')} desc={t('선택한 글자의 서식을 모두 없앱니다')} disabled={off} onClick={() => ribbon?.clear()} />}</div>)}</div></Group>
+    <Group name={t('단락')}>{LISTS.map(([b, icon, l, d]) => <Toggle key={b} icon={icon} label={t(l)} desc={t(d)} on={look.block === b} disabled={off} onClick={() => ribbon?.block(b)} />)}</Group>
+    <Group name={t('HTML 스타일')}><div className="gallery">{STYLES.map(([b, l, d]) => <button key={b} type="button" data-tip={tipOf(t(l), t(d))} className={`style ${b}`} aria-pressed={look.block === b} disabled={off} onClick={() => ribbon?.block(b)}>{t(l)}</button>)}</div></Group>
+    <Group name={t('삽입')} less={2}><Big icon="link" label={t('하이퍼링크')} tip={keys('K')} desc={t('글자를 먼저 선택하고 누릅니다')} disabled={off} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} /><Big icon="video" label={t('동영상')} desc={t('내 컴퓨터의 동영상을 넣습니다')} disabled={off} onClick={() => ribbon?.card('video')} /></Group>
+    <Group name={t('편집')} less={1}><Big icon="selectAll" label={t('모두 선택')} desc={t('본문 전체를 선택합니다')} tip={keys('A')} onClick={() => edit('selectAll')} /></Group>
   </>
 }
 function Insert({ ribbon }: { ribbon: Ribbon | undefined }) {
-  const card = (icon: IconName, label: string, c: Card) => <Big icon={icon} label={label} disabled={!ribbon} onClick={() => ribbon?.card(c)} />
+  const card = (icon: IconName, label: string, c: Card, desc: string) => <Big icon={icon} label={label} desc={desc} disabled={!ribbon} onClick={() => ribbon?.card(c)} />
   return <>
-    <Group name={t('나누기')}>{card('line', t('구분선'), 'horizontalrule')}</Group>
-    <Group name={t('미디어')}><Big icon="link" label={t('하이퍼링크')} disabled={!ribbon} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} />{card('gallery', t('갤러리'), 'gallery')}{card('video', t('동영상'), 'video')}{card('audio', t('소리'), 'audio')}{card('file', t('파일'), 'file')}</Group>
-    <Group name={t('웹')}>{card('bookmark', t('북마크'), 'bookmark')}{card('embed', t('임베드'), 'embed')}</Group>
-    <Group name={t('카드')}>{card('codeblock', t('코드'), 'codeblock')}{card('callout', t('콜아웃'), 'callout')}{card('toggle', t('토글'), 'toggle')}{card('markdown', t('마크다운'), 'markdown')}{card('html', 'HTML', 'html')}</Group>
+    <Group name={t('나누기')}>{card('line', t('구분선'), 'horizontalrule', t('내용이 바뀌는 곳에 가로줄을 넣습니다'))}</Group>
+    <Group name={t('미디어')}><Big icon="link" label={t('하이퍼링크')} tip={keys('K')} desc={t('글자를 먼저 선택하고 누릅니다')} disabled={!ribbon} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} />{card('gallery', t('갤러리'), 'gallery', t('사진을 9장까지 모아 보여 줍니다'))}{card('video', t('동영상'), 'video', t('내 컴퓨터의 동영상을 넣습니다'))}{card('audio', t('소리'), 'audio', t('mp3 같은 소리 파일을 넣습니다'))}{card('file', t('파일'), 'file', t('읽는 사람이 내려받을 파일을 넣습니다'))}</Group>
+    <Group name={t('웹')}>{card('bookmark', t('북마크'), 'bookmark', t('웹 주소를 제목과 그림이 있는 카드로 보여 줍니다'))}{card('embed', t('임베드'), 'embed', t('유튜브 같은 다른 사이트의 내용을 넣습니다'))}</Group>
+    <Group name={t('카드')}>{card('codeblock', t('코드'), 'codeblock', t('여러 줄의 코드를 넣습니다'))}{card('callout', t('콜아웃'), 'callout', t('알릴 내용을 색 상자로 강조합니다'))}{card('toggle', t('토글'), 'toggle', t('누르면 펼쳐지는 내용을 넣습니다'))}{card('markdown', t('마크다운'), 'markdown', t('마크다운으로 씁니다. 표를 넣을 때도 씁니다'))}{card('html', 'HTML', 'html', t('HTML을 직접 씁니다'))}</Group>
   </>
 }
 function Count({ ribbon }: { ribbon: Ribbon | undefined }) {
@@ -384,5 +402,5 @@ function Count({ ribbon }: { ribbon: Ribbon | undefined }) {
     const off = ribbon.onChange(read)
     return () => { off(); clearTimeout(id) }
   }, [ribbon])
-  return <span>{t('{0}자', n.toLocaleString(getLang()))}</span>
+  return <span data-tip={t('글자 수\n빈칸을 뺀 본문의 글자 수입니다')}>{t('{0}자', n.toLocaleString(getLang()))}</span>
 }

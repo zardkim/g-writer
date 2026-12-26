@@ -66,7 +66,10 @@ jobs:
       - name: 앱 조작 시험 (블로그 연결 전까지)
         run: SHOTS="$RUNNER_TEMP/shots" node tests/e2e/app.ts
       - run: npx electron-builder ${{ matrix.args }} --publish never
-      - name: 설치 이미지 확인 (Mac)
+      - name: 설치, 실행, 업데이트 교체, 제거 확인 (Windows)
+        if: matrix.name == 'windows'
+        run: node tests/e2e/win-install.ts
+      - name: 설치 이미지와 업데이트 교체 확인 (Mac)
         if: startsWith(matrix.name, 'mac')
         run: |
           for f in release/*.dmg; do
@@ -83,6 +86,7 @@ jobs:
             hdiutil detach -quiet "$mnt"
             echo "정상: $f"
           done
+          node tests/e2e/mac-update.ts
       - name: 시험 화면 보관
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -44,7 +44,7 @@ async function readSafe<T>(file: string, check: (x: unknown) => T): Promise<T | 
 export type SavedBlog = Blog & { /** OS 보안 저장소로 암호화한 API 키 */ secret: string }
 type Config = { settings: Settings; blog?: SavedBlog }
 export class ConfigStore {
-  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '' } }
+  data: Config = { settings: { language: 'auto', mode: 'system', panel: false, lastPost: '', autoUpdate: true, welcomed: false } }
   #file: string
   #writing: Promise<void> = Promise.resolve()
   constructor(file: string) {
@@ -60,6 +60,8 @@ export class ConfigStore {
     if (s && ['system', 'light', 'dark'].includes(s.mode)) this.data.settings.mode = s.mode
     if (s && ['auto', 'ko', 'en'].includes(s.language)) this.data.settings.language = s.language
     if (typeof s?.panel === 'boolean') this.data.settings.panel = s.panel
+    if (typeof s?.autoUpdate === 'boolean') this.data.settings.autoUpdate = s.autoUpdate
+    if (typeof s?.welcomed === 'boolean') this.data.settings.welcomed = s.welcomed
     if (typeof s?.lastPost === 'string') this.data.settings.lastPost = s.lastPost
     const b = d.blog
     if (b && [b.url, b.title, b.version, b.secret].every((v) => typeof v === 'string')) this.data.blog = b
