@@ -102,7 +102,7 @@ try {
     await button('복사').click()
     assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), '첫 문단입니다')
     // 사람이 빠르게 칠 때의 간격이다. 더 짧으면 편집기가 선택이 풀린 것을 알기 전에 Enter가 들어간다
-    await page.keyboard.press('Control+End')
+    await page.keyboard.press(end)
     await page.waitForTimeout(40)
     assert.equal(await page.evaluate(() => getSelection()!.isCollapsed), true)
   })
