@@ -94,7 +94,7 @@ function openWindow(): void {
   }
   const c = theme()
   const w = win = new BrowserWindow({
-    width: 1280, height: 840, minWidth: 900, minHeight: 560, title: 'g-writer', backgroundColor: c.surface, show: false,
+    width: 1300, height: 840, minWidth: 900, minHeight: 560, title: 'g-writer', backgroundColor: c.surface, show: false,
     icon: isMac ? undefined : join(root, 'icons', 'icon.png'),
     titleBarStyle: 'hidden',
     ...(isMac ? { trafficLightPosition: { x: 16, y: 14 } } : { titleBarOverlay: { color: c.bar, symbolColor: c.text, height: BAR } }),

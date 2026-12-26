@@ -98,7 +98,9 @@ try {
     assert.notEqual((await nodes('앱 소개 글'))[0]!.children![0]!.format, 0)
     await button(/^다시 실행/).click()
     assert.equal((await nodes('앱 소개 글'))[0]!.children![0]!.format, 0)
-    await button('모두 선택').click()
+    // 화면이 작은 컴퓨터에서는 이 단추가 숨는다
+    if (await button('모두 선택').isVisible()) await button('모두 선택').click()
+    else await page.keyboard.press('ControlOrMeta+a')
     await button('복사').click()
     assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), '첫 문단입니다')
     // 사람이 빠르게 칠 때의 간격이다. 더 짧으면 편집기가 선택이 풀린 것을 알기 전에 Enter가 들어간다
@@ -147,7 +149,7 @@ try {
     assert.equal(await media(), files + 2)
   })
   await step('선택한 글자에 링크를 단다', async () => {
-    await tab('홈')
+    await tab('삽입')
     await page.locator('.paper [contenteditable=true] p').first().click()
     await page.keyboard.press(end)
     await page.keyboard.press(toStart)
@@ -158,10 +160,18 @@ try {
     assert.match(JSON.stringify((await nodes('앱 소개 글'))[0]), /"type":"link".*https:\/\/example\.com/)
   })
   if (!url) {
+    await step('이 컴퓨터의 글꼴로도 리본이 잘리지 않는다', async () => {
+      await fits()
+      await menu('옵션')
+      await page.getByRole('dialog').getByLabel('언어').selectOption('en')
+      await page.keyboard.press('Escape')
+      await fits()
+    })
     await app!.close()
     process.exit(0)
   }
   await step('블로그를 연결한다', async () => {
+    await tab('홈')
     await button('초안 전송').click()
     const d = page.getByRole('dialog', { name: '블로그 연결' })
     await d.getByLabel('블로그 주소').fill(url)

@@ -1,52 +1,71 @@
 # g-writer
 
-[English](README.en.md)
+**한국어** | [English](README.en.md)
 
-Ghost 블로그에 글을 쓰고 발행하는 Windows·Mac 앱. 화면은 [Open Live Writer](https://github.com/OpenLiveWriter/OpenLiveWriter)의 배치를 참고해 새로 만들었으며 Microsoft와 관계없는 프로젝트다.
+Ghost 블로그에 글을 쓰고 발행하는 Windows·Mac 앱입니다. 브라우저로 Ghost 관리자에 들어가지 않고, 워드프로세서처럼 글을 써서 버튼 하나로 올립니다.
 
-## 쓰는 방법
+![글을 쓰는 화면](docs/images/main-ko.png)
 
-1. Ghost 관리자의 Settings → Integrations에서 custom integration을 만들고 Admin API key를 복사한다.
-2. **블로그 계정** 탭의 **블로그 연결**에 블로그 주소와 키를 넣는다. 연결하지 않아도 글은 쓸 수 있다.
-3. 글을 쓰고 **초안 전송**이나 **발행**을 누른다.
+## 할 수 있는 일
 
-화면 언어는 한국어와 영어이며 **파일 → 옵션**에서 바꾼다. 본문에 넣은 카드 안의 문구는 Ghost 편집기에서 온 것이라 영어로 나온다.
+- **보이는 그대로 편집:** Ghost와 같은 편집기를 써서 웹에서 쓴 글도 그대로 열립니다. 모르는 카드가 있는 글은 내용이 빠지지 않도록 열지 않고 알려 줍니다.
+- **리본 메뉴:** [Open Live Writer](https://github.com/OpenLiveWriter/OpenLiveWriter)의 배치를 참고했습니다. 글자 모양, 제목, 목록, 사진, 갤러리, 북마크, 콜아웃 등을 넣습니다.
+- **사진:** 캡처한 화면을 붙여넣거나 파일을 끌어 놓습니다. 글을 보낼 때 블로그에 올라갑니다.
+- **자동 저장:** 인터넷이 끊겨도 쓸 수 있고, 글은 내 컴퓨터의 `문서/g-writer`에 저장됩니다.
+- **초안 전송과 발행:** 태그, 대표 이미지, 공개 대상, 주소, 요약문을 정해 보냅니다. 발행한 글도 열어서 고칩니다.
+- **충돌 알림:** 웹에서 먼저 고친 글은 덮어쓰지 않고 어떻게 할지 묻습니다.
+- **화면:** 라이트와 다크, 한국어와 영어.
 
-글은 `문서/g-writer`에 글마다 폴더 하나로 자동 저장된다. 사진과 파일은 글을 보낼 때 블로그에 올라간다.
+| 파일 메뉴 | 다크 |
+|---|---|
+| ![파일 메뉴와 최근 글](docs/images/file-ko.png) | ![다크 화면](docs/images/dark-ko.png) |
 
-API 키로는 회원 정보에도 접근할 수 있다. 앱은 키를 OS의 보안 저장소로 암호화해 저장한다.
+## 필요한 것
 
-설치 파일에 유료 인증서가 없어 처음 실행할 때 경고가 나온다. Windows는 **추가 정보 → 실행**, Mac은 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 누른다.
+- Windows 10/11 (x64) 또는 macOS (Apple Silicon, Intel)
+- Ghost 블로그와 관리자 계정. Ghost 6.85에서 시험했습니다.
+
+## 설치
+
+[Gitea 릴리스](https://gitea.nurilab.pe.kr/nuricom/g-writer/releases/latest)나 [GitHub 릴리스](https://github.com/zardkim/g-writer/releases/latest)에서 받습니다. 두 곳의 파일은 같습니다.
+
+| 컴퓨터 | 파일 |
+|---|---|
+| Windows | `x64.exe` (설치 없이 쓰려면 `x64.zip`) |
+| Mac, Apple Silicon | `mac-arm64.dmg` |
+| Mac, Intel | `mac-x64.dmg` |
+
+유료 인증서로 서명하지 않아 처음 실행할 때 경고가 나옵니다.
+
+- **Windows:** **추가 정보**를 누르고 **실행**을 누릅니다.
+- **Mac:** 앱을 응용 프로그램 폴더로 옮겨 한 번 실행한 뒤, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 누릅니다.
+
+## 블로그 연결
+
+1. Ghost 관리자에서 **Settings → Integrations**를 엽니다.
+2. **Add custom integration**을 누르고 이름을 `g-writer`로 적습니다.
+3. **Admin API key**를 복사합니다.
+4. 앱의 **블로그 계정 → 블로그 연결**에 블로그 주소와 키를 넣습니다.
+
+연결하지 않아도 글은 쓸 수 있습니다.
+
+## 개인정보
+
+- API 키로는 글뿐 아니라 회원 정보에도 접근할 수 있습니다. 앱은 키를 운영체제의 보안 저장소로 암호화해 이 컴퓨터에만 저장합니다.
+- 앱은 연결한 블로그와 통신하며, 사용 기록을 모으지 않습니다. 글에 넣은 동영상 같은 임베드는 그 사이트에서 내용을 불러올 수 있습니다.
+
+## 알려진 제한
+
+- 본문에 넣는 카드 안의 문구는 Ghost 편집기에서 온 것이라 영어로 나옵니다.
+- 표는 마크다운 카드로 넣습니다.
+- 예약 발행과 미리보기는 아직 없습니다.
 
 ## 개발
 
-Node.js 24 이상이 필요하다.
+개발 환경, 구조, 릴리스 방법, 계획서는 [위키](https://gitea.nurilab.pe.kr/nuricom/g-writer/wiki)를 참조하세요. 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
-```bash
-npm ci
-npx install-electron
-npm start
-```
+## 라이선스
 
-| 명령 | 내용 |
-|---|---|
-| `npm run typecheck` | 형식 검사 |
-| `npm test` | 저장, 토큰, 오류 처리 |
-| `npm run test:ghost` | Docker로 띄운 시험용 Ghost에 발행과 수정 |
-| `npm run test:app` | 앱을 띄워 작성부터 발행까지 조작 (Docker) |
+[MIT](LICENSE). 편집기 [Koenig](https://github.com/TryGhost/Koenig)와 [Electron](https://github.com/electron/electron)도 MIT 라이선스입니다. 앱에 포함한 오픈소스와 라이선스는 앱의 **파일 → 앱 정보**에서 볼 수 있습니다.
 
-화면의 말은 한국어로 쓰고 `t('…')`로 감싼 뒤 `src/shared/en.ts`에 영어를 넣는다. 빠지면 `npm test`가 알려 준다.
-
-## 배포
-
-`package.json`의 버전을 올리고 `CHANGELOG.md`를 쓴 뒤 `./build.sh`를 실행한다. 시험을 모두 통과하면 Windows 설치 파일을 만들고, 이를 내려받는 웹 페이지를 `harbor.nurilab.pe.kr/gwriter/g-writer:<버전>`으로 올린다. Harbor에는 최근 이미지 3개만 남긴다.
-
-```bash
-docker run -d --name g-writer-download -p 8080:80 harbor.nurilab.pe.kr/gwriter/g-writer:latest
-```
-
-Mac 파일은 Mac에서만 만들 수 있다. `.github/workflows/release.yml`이 그 일을 하며, GitHub에 공개한 뒤에 쓴다.
-
-`src/renderer/koenig.ts`는 Ghost 편집기의 내부를 쓴다. `@tryghost/koenig-lexical`의 버전을 올리면 `npm run test:app`으로 다시 확인한다.
-
-계획은 [docs/g-writer-plan.md](docs/g-writer-plan.md)에 있다. 라이선스는 MIT다.
+g-writer는 Ghost Foundation, Microsoft, Open Live Writer 프로젝트와 관계없는 개인 프로젝트입니다.

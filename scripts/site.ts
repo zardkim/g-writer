@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8')) as { version: string }
-const LABEL: [RegExp, string][] = [[/-x64\.exe$/, 'Windows 10/11 · 설치 파일 (Installer)'], [/-x64\.zip$/, 'Windows 10/11 · 무설치 (Portable zip)'], [/-mac-arm64\.dmg$/, 'macOS · Apple Silicon'], [/-mac-x64\.dmg$/, 'macOS · Intel']]
+const LABEL: [RegExp, string][] = [[/-x64\.exe$/, 'Windows 10/11 · 설치 파일 (Installer)'], [/^g-writer-[\d.]+-x64\.zip$/, 'Windows 10/11 · 무설치 (Portable zip)'], [/-mac-arm64\.dmg$/, 'macOS · Apple Silicon'], [/-mac-x64\.dmg$/, 'macOS · Intel']]
 const files = (await readdir('release')).filter((f) => f.startsWith(`g-writer-${version}-`) && LABEL.some(([r]) => r.test(f)))
 if (!files.some((f) => f.endsWith('.exe'))) throw new Error('release/에 Windows 설치 파일이 없습니다')
 await rm('deploy/site', { recursive: true, force: true })

@@ -15,7 +15,7 @@ body{overflow:hidden;font:13px/1.4 var(--font);color:var(--text);background:var(
 :is(.ribbon,dialog) button.primary,:is(.ribbon,dialog) button.primary:hover:not(:disabled){border-color:transparent;background:var(--accent);color:var(--onAccent);font-weight:600}
 :is(.ribbon,dialog) button.primary:hover:not(:disabled){filter:brightness(1.08)}
 dialog button.danger{color:var(--danger)}
-.app :focus-visible:not([contenteditable],.title,.koenig-lexical *){outline:2px solid var(--link);outline-offset:1px}
+.app :focus-visible:not([contenteditable],.tags input,.title,.koenig-lexical *){outline:2px solid var(--link);outline-offset:1px}
 :is(.band,.panel,dialog) :is(input,select,textarea){width:100%;min-height:32px;padding:6px 10px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);user-select:text}
 :is(.panel,dialog) textarea{resize:vertical}
 ::placeholder{color:var(--sub)}

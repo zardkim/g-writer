@@ -305,8 +305,8 @@ Windows Live Writer는 Open Live Writer라는 오픈소스(MIT)로 이어졌다.
 | Windows 10/11 x64 | 설치 파일(exe), 무설치(zip) |
 | macOS Intel, Apple Silicon | dmg, zip |
 
-- Windows 파일은 개발 서버에서 `build.sh`로 만든다. 이를 내려받는 웹 페이지를 Harbor의 `gwriter/g-writer` 이미지로 올리고 최근 3개만 남긴다.
-- Mac 파일은 Mac이 필요하다. GitHub에 공개한 뒤 GitHub Actions에서 만든다.
+- GitHub Actions에서 시험하고 만든 같은 파일을 GitHub와 Gitea에 릴리스한다. 방법은 [릴리스](Release)에 있다.
+- 파일을 내려받는 웹 페이지를 Harbor의 `gwriter/g-writer` 이미지로 올리고 최근 3개만 남긴다.
 - 유료 인증서가 없으면 처음 실행할 때 경고가 나온다. 설치 안내에 여는 방법을 적는다.
 - Mac은 서명하지 않으면 Electron의 기본 자동 업데이트를 쓸 수 없고, 업데이트 뒤 키체인 권한을 다시 물을 수 있다. NAS Drive의 업데이트 코드를 재사용한다.
 - 편집기와 Electron 등 사용한 오픈소스의 라이선스를 앱 정보에 표시한다.
@@ -327,8 +327,8 @@ Windows Live Writer는 Open Live Writer라는 오픈소스(MIT)로 이어졌다.
 | 항목 | 결정 |
 |---|---|
 | 이름 | g-writer (폴더, 저장소, 앱) |
-| 공개 범위 | 안정된 뒤 GitHub에 공개하고 누구나 사용 |
-| 저장소 정본 | Gitea `nuricom/g-writer`. GitHub 공개 때 다시 정한다 |
+| 공개 범위 | Gitea와 GitHub에 공개하고 누구나 사용 |
+| 저장소 정본 | Gitea `nuricom/g-writer`. GitHub `zardkim/g-writer`에는 릴리스할 때 올린다 |
 | 이미지 | Harbor `gwriter/g-writer`, 최대 3개 |
 | 언어 | 한국어와 영어 |
 | 라이선스 | MIT |
