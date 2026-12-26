@@ -4,6 +4,7 @@ import { getLang, setLang, t } from '../shared/i18n.ts'
 import { fontOf, fontUrl, KOREAN, LATIN, SIZES } from '../shared/look.ts'
 import { BLOG, FORMATS, INSERTS, LINK, LISTS, PICTURE, STYLES, usable, type Entry, type MenuState } from '../shared/menu.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
+import { Adder } from './Adder.tsx'
 import { AiDialog, AiPanel } from './AiPanel.tsx'
 import { AboutDialog, ConflictDialog, ConnectDialog, OpenDialog, OptionsDialog, PublishDialog, UpdateButton, WelcomeDialog } from './dialogs.tsx'
 import { Editor, IMAGE_ACCEPT } from './Editor.tsx'
@@ -237,7 +238,7 @@ export function App({ first, start }: { first: State; start: PostView }) {
   }, [font])
   const family = font && `'${font.name}',${font.kind === 'serif' ? 'serif' : font.kind === 'monospace' ? 'monospace' : 'var(--font)'}`
   // 편집기의 본문은 배율이 1일 때 20px이다
-  const paper = { ...(family ? { '--kg-font-body': family, '--kg-font-heading': family, '--title-font': family } : {}), ...(content.size ? { '--kg-font-body-scale': content.size / 20, '--kg-font-heading-scale': content.size / 20 } : {}) } as CSSProperties
+  const paper = { '--menu-cards': JSON.stringify(t('카드')), '--menu-embeds': JSON.stringify(t('임베드')), ...(family ? { '--kg-font-body': family, '--kg-font-heading': family, '--title-font': family } : {}), ...(content.size ? { '--kg-font-body-scale': content.size / 20, '--kg-font-heading-scale': content.size / 20 } : {}) } as CSSProperties
   /** 리본과 맥의 메뉴 막대가 함께 쓰는 명령 */
   const run = (what: string) => {
     const at = what.indexOf(':')
@@ -312,8 +313,9 @@ export function App({ first, start }: { first: State; start: PostView }) {
             : <div className="paper" style={paper}>
               <textarea data-tip={t('제목\nEnter를 누르면 본문으로 넘어갑니다')} ref={title} className="title" rows={1} aria-label={t('제목')} placeholder={t('제목을 입력하세요')} maxLength={255} value={content.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') })}
                 onKeyDown={(e) => { if (!e.nativeEvent.isComposing && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === content.title.length))) { e.preventDefault(); ribbon?.focus('top') } }} />
+              <Adder ribbon={ribbon} />
               <Editor key={epoch} postId={post.id} lexical={now.current.content.lexical} dark={dark} siteUrl={blogUrl ?? ''} placeholder={t('본문을 입력하세요. / 를 누르면 카드를 넣을 수 있습니다')} onRibbon={setRibbon} onChange={typed} onTop={toTitle} />
-              <div className="below" onClick={() => ribbon?.focus('bottom')} />
+              <div className="below" onClick={() => ribbon?.end()} />
             </div>}
         </main>
         {unknown.length === 0 && <aside className="side" hidden={!side}>

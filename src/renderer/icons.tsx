@@ -19,7 +19,7 @@ export type IconName = keyof typeof P
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return <svg className="icon" aria-hidden="true" width={size} height={size} viewBox="0 0 24 24"><path d={P[name]} /></svg>
 }
-/** 앱 아이콘(scripts/icons.ts)과 같은 모양 */
+/** 앱 아이콘(scripts/icons.ts)과 같은 모양과 색 */
 export function Logo({ size = 18 }: { size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#005fb8" /><path d="M8 23.500l1.200-5L20 7.700a1.600 1.600 0 0 1 2.300 0l1.500 1.500a1.600 1.600 0 0 1 0 2.300L13 22.300z" fill="#fff" /><path d="M16.500 24.500H25" stroke="#bfe0fb" strokeWidth="2.200" strokeLinecap="round" /></svg>
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="var(--logo)" /><path d="M8 23.500l1.200-5L20 7.700a1.600 1.600 0 0 1 2.300 0l1.500 1.500a1.600 1.600 0 0 1 0 2.300L13 22.300z" fill="var(--logoPen)" /><path d="M16.500 24.500H25" stroke="var(--logoLine)" strokeWidth="2.200" strokeLinecap="round" /></svg>
 }

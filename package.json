@@ -1,6 +1,6 @@
 {
   "name": "g-writer",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Ghost 블로그에 글을 쓰고 발행하는 Windows·Mac 앱",
   "author": "nuricom",
   "license": "MIT",

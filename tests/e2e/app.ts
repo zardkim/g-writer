@@ -82,7 +82,7 @@ const saved = () => page.locator('.status').getByText('저장됨', { exact: true
 type N = { type: string; tag?: string; text?: string; format?: number; src?: string; children?: N[]; [k: string]: unknown }
 const disk = async () => { const d = (await readdir(folder)).sort(); return Promise.all(d.map(async (n) => JSON.parse(await readFile(join(folder, n, 'post.json'), 'utf8')) as { title: string; lexical: string; font: string; size: number; remote?: { id: string }; tags: { name: string }[] })) }
 const nodes = async (title: string) => { await saved(); return (JSON.parse((await disk()).find((p) => p.title === title)!.lexical) as { root: N }).root.children! }
-const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); try { await f() } catch (e) { await shot('실패'); console.log(`✖ ${name}\n`, errors.slice(0, 5)); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`) }
+const step = async (name: string, f: () => Promise<void>) => { const t = Date.now(); const n = errors.length; try { await f() } catch (e) { await shot('실패'); console.log(`✖ ${name}\n`, errors.slice(0, 5)); throw e } console.log(`✔ ${name} (${Date.now() - t}ms)`); assert.deepEqual(errors.slice(n).filter((e) => !/Content Security Policy|Failed to load resource/.test(e)), [], name) }
 
 /** 결과를 알리는 창에서 단추를 누른다 */
 const message = async (name: string, press: string, text?: string) => {
@@ -273,6 +273,95 @@ try {
     await bar('font:gowun-batang')
     await bar('size:20')
     await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-label="글꼴"]')!.value === 'gowun-batang')
+  })
+  await step('코드 카드를 넣고 바로 쓴다', async () => {
+    await page.locator('.below').click()
+    await tab('삽입')
+    await button('코드').click()
+    await page.waitForFunction(() => document.activeElement?.closest('[data-kg-card=codeblock]'))
+    await page.keyboard.type('let a = 1')
+    await page.locator('.paper [data-kg-card=codeblock]').last().getByText('let a = 1').waitFor()
+    await page.keyboard.press('Escape')
+    await tab('홈')
+  })
+  await step('문단을 누르면 + 단추가 나오고, 그 자리에 카드를 넣는다', async () => {
+    const plus = page.locator('.rail button')
+    const native = page.locator('.paper [data-kg-plus-button] button')
+    const types = () => page.locator('.paper [data-lexical-editor=true]').first().evaluate((e) => [...e.children].map((c) => (c.tagName === 'DIV' ? c.querySelector('[data-kg-card]')?.getAttribute('data-kg-card') ?? 'div' : `${c.tagName} ${c.textContent}`)))
+    const start = await types()
+    const first = page.locator('.paper [contenteditable=true] p').first()
+    await first.click()
+    await page.keyboard.press(end)
+    await plus.waitFor()
+    await shot('13-더하기')
+    await plus.click()
+    const menu = page.locator('[data-kg-plus-menu]')
+    await menu.getByRole('menuitem', { name: '구분선' }).waitFor()
+    assert.ok(await menu.getByRole('menuitem', { name: '사진' }).isVisible())
+    await shot('13-더하기 메뉴')
+    await menu.getByRole('menuitem', { name: '구분선' }).click()
+    await page.waitForFunction((n) => document.querySelector('.paper [data-lexical-editor=true]')!.children.length === n, start.length + 2)
+    assert.deepEqual((await types()).slice(0, 3), [start[0], 'horizontalrule', 'P ']) // 이어서 쓸 빈 문단
+    // 사진은 파일을 고르는 창이 열린다
+    await first.click()
+    await page.keyboard.press(end)
+    await plus.click()
+    const [pick] = await Promise.all([page.waitForEvent('filechooser'), menu.getByRole('menuitem', { name: '사진' }).click()])
+    await pick.setFiles(picture)
+    await page.waitForFunction(() => document.querySelector('.paper [data-lexical-editor=true]')!.children[1]?.querySelector('img[src^="gwmedia:"]'))
+    // 쓰지 않고 떠나면 빈 문단이 남지 않는다
+    await first.click()
+    await page.waitForTimeout(400)
+    const after = await types()
+    assert.equal(after.length, start.length + 2) // 구분선과 사진
+    // 글이 글자로 끝나도 아래의 빈 곳을 누르면 이어서 쓸 빈 문단과 + 단추가 생긴다. 쓰지 않으면 없어진다
+    await page.locator('.below').click()
+    await native.waitFor()
+    await page.keyboard.type('끝')
+    const full = await types()
+    assert.equal(full.at(-1), 'P 끝')
+    await page.locator('.below').click()
+    await native.waitFor()
+    assert.deepEqual(await types(), [...full, 'P '])
+    await first.click()
+    await page.waitForTimeout(400)
+    assert.deepEqual(await types(), full)
+    await page.locator('.paper p').filter({ hasText: /^끝$/ }).click()
+    await page.keyboard.press(end)
+    await page.keyboard.press('Backspace')
+    await first.click()
+    // 글자를 치면 숨는다
+    await page.keyboard.press(end)
+    await plus.waitFor()
+    await page.keyboard.type('.')
+    await plus.waitFor({ state: 'detached' })
+    await page.keyboard.press('Backspace')
+  })
+  await step('어두운 화면에서 제목과 커서가 보인다', async () => {
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+    await page.waitForFunction(() => document.querySelector('.koenig-lexical.dark'))
+    const p = page.locator('.paper [contenteditable=true] p').first()
+    await p.click()
+    await tab('홈')
+    for (const name of ['제목 1', '제목 2', '제목 3', '코드 글자'] as const) {
+      await page.keyboard.press(end)
+      await page.keyboard.press(toStart)
+      await button(name).click()
+      await page.locator(`button[aria-pressed=true]:is([aria-label="${name}"],:text-is("${name}"))`).waitFor()
+      const low = await page.evaluate(() => {
+        const n = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).map(Number).reduce((a, b) => a + b) / 3
+        const e = getSelection()!.anchorNode!.parentElement!
+        const c = getComputedStyle(e)
+        return [n(c.color), n(c.caretColor)]
+      })
+      assert.ok(low.every((x) => x > 150), `${name}: 글자와 커서의 밝기 ${low}`)
+    }
+    await shot('14-어두운 제목')
+    await button('코드 글자').click()
+    await button('본문').click()
+    if (process.platform === 'darwin') assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--logo')), '#14202c')
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+    await page.waitForFunction(() => !document.querySelector('.koenig-lexical.dark'))
   })
   await step('메뉴 막대에 홈, 삽입, 블로그가 있고 리본과 같이 움직인다', async () => {
     const all = await app.evaluate(({ Menu }) => {

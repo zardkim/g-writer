@@ -40,8 +40,8 @@ dialog button.danger{color:var(--danger)}
 .menu>div{padding:6px}.menu .recent{border-left:1px solid var(--line);background:var(--side)}.menu h3{margin:6px 10px 8px;font-size:12px;color:var(--sub)}.menu hr{margin:6px 8px;border:0;border-top:1px solid var(--line)}
 .ribbon .menu button{width:100%;height:38px;justify-content:flex-start;gap:12px;padding:0 10px;border:0;background:none}.ribbon .menu .recent button{height:30px}.menu .icon{color:var(--link)}
 .tools{display:flex;height:102px;padding:5px 4px 3px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border:1px solid var(--line);border-width:1px 0;background:var(--surface)}
-.group{display:flex;flex:none;flex-direction:column;justify-content:space-between;padding:0 4px;border-right:1px solid var(--line)}
-.group>div{display:flex;flex:1;align-items:center;gap:2px}.group>small{text-align:center;font-size:11px;color:var(--sub)}
+.ribbon .group{display:flex;flex:none;flex-direction:column;justify-content:space-between;padding:0 4px;border-right:1px solid var(--line)}
+.ribbon .group>div{display:flex;flex:1;align-items:center;gap:2px}.ribbon .group>small{text-align:center;font-size:11px;color:var(--sub)}
 .stack{display:grid;gap:3px}.fonts{gap:2px}.ribbon .fonts button.toggle{width:33px;height:24px}.ribbon .fonts select{width:102px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);height:25px;min-height:0;padding:0 2px 0 6px;font-size:12px}.ribbon .fonts select+select{width:62px;margin-left:2px}.stack>div{display:flex;gap:1px}
 .ribbon .tools button{border-color:transparent;background:none}.ribbon .tools button:hover:not(:disabled){border-color:var(--line);background:var(--soft)}.ribbon .tools button[aria-pressed=true]{border-color:var(--link);background:var(--sel);color:var(--onSel)}
 .ribbon button.big{flex-direction:column;gap:4px;height:70px;min-width:58px;padding:0 7px;font-size:12px}.ribbon button.small{height:26px;justify-content:flex-start;padding:0 7px;font-size:12px}.ribbon button.toggle{width:28px;height:28px;padding:0}
@@ -58,11 +58,20 @@ dialog button.danger{color:var(--danger)}
 
 .body{display:flex;flex:1;min-height:0}
 main{flex:1;min-width:0;overflow:hidden auto;background:var(--surface)}
-.paper{display:flex;flex-direction:column;min-height:100%;max-width:820px;margin:0 auto;padding:44px 40px 0;user-select:text}
+.paper{display:flex;flex-direction:column;min-height:100%;max-width:820px;margin:0 auto;padding:44px 40px 0 clamp(40px,calc(74px - (100% - 820px)/2),74px);user-select:text}
 .title{field-sizing:content;width:100%;margin:0 0 18px;padding:0 0 14px;border:0;border-bottom:1px solid var(--line);outline:0;resize:none;overflow:hidden;background:none;color:var(--text);font:700 34px/1.3 var(--title-font,var(--font))}
 .below{flex:1;min-height:160px;cursor:text}
 /* 편집기 기본 글꼴은 Georgia와 Inter라서 한글이 어울리지 않는다 */
 .paper{--kg-font-body:var(--font);--kg-font-heading:var(--font);--kg-font-body-line-height:1.75em}
+/* 글자가 있는 문단 옆의 + 단추. 빈 문단에 나오는 편집기의 단추와 자리와 모양이 같다 */
+.rail{position:relative;z-index:2;height:0}.rail button{position:absolute;left:-66px;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--edge);border-radius:50%;background:var(--surface);cursor:pointer}.rail button:hover{border-color:var(--text)}.rail path{fill:none;stroke:var(--sub);stroke-width:2;stroke-linecap:round}
+/* + 메뉴의 묶음 이름도 영어뿐이다 */
+.paper [data-card-menu-section]{font-size:0}.paper [data-card-menu-section]::before{content:var(--menu-embeds);font-size:1.1rem}.paper li:first-child>[data-card-menu-section]::before{content:var(--menu-cards)}
+/* 편집기에 어두운 색이 빠진 곳: 제목, 코드, 커서. Ghost가 저장하지 않는 글자색(붙여넣은 글)도 쓰지 않는다 */
+.paper .koenig-lexical.dark .kg-prose :is(h1,h2,h3,h4,h5,h6):not(.not-kg-prose *){color:#fff}
+.paper .koenig-lexical.dark .kg-prose :is(code,pre):not(.not-kg-prose *){border-color:#4a4a4e;background:#1b1b1d;color:#e6e8eb}
+.paper .koenig-lexical [data-lexical-text][style]{color:inherit!important;background-color:transparent!important}
+.paper .koenig-lexical :is(input,textarea,[contenteditable=true]:not(.cm-content)){caret-color:auto}
 .blocked{display:grid;height:100%;place-content:center;justify-items:center;gap:10px;text-align:center;line-height:1.7}.blocked :is(h2,p){margin:0}
 
 .side{display:flex;flex:none;flex-direction:column;width:288px;min-height:0;border-left:1px solid var(--line);background:var(--side)}.side[hidden],.ai[hidden]{display:none}.side:has(.ai:not([hidden])){width:360px}
@@ -94,10 +103,10 @@ dialog .posts .go{flex:1;flex-direction:column;align-items:flex-start;gap:2px;he
 dialog h3{margin:0;font-size:13px}.licenses{flex:1;overflow-y:auto}.licenses summary{padding:6px 0}.licenses pre{margin:0 0 10px;padding:10px;font-size:11px;white-space:pre-wrap;background:var(--soft);user-select:text}
 
 /* 창이 좁으면 리본에서 다른 곳에도 있는 그룹부터 숨긴다: 모두 선택, 삽입(삽입 탭), 클립보드 */
-@media(max-width:1360px){.group.less1{display:none}}
-@media(max-width:1295px){.group.less2{display:none}}
-@media(max-width:1095px){.ribbon .fonts button.toggle{width:28px}.ribbon .fonts select{width:86px}.ribbon .fonts select+select{width:54px}.ribbon button.big{min-width:46px;padding:0 3px}.group{padding:0 2px}.ribbon .gallery button.style{min-width:62px;padding:0 5px}.ribbon .tools button.combo{width:116px}}
-@media(max-width:1000px){.group.less3{display:none}}
+@media(max-width:1360px){.ribbon .group.less1{display:none}}
+@media(max-width:1295px){.ribbon .group.less2{display:none}}
+@media(max-width:1095px){.ribbon .fonts button.toggle{width:28px}.ribbon .fonts select{width:86px}.ribbon .fonts select+select{width:54px}.ribbon button.big{min-width:46px;padding:0 3px}.ribbon .group{padding:0 2px}.ribbon .gallery button.style{min-width:62px;padding:0 5px}.ribbon .tools button.combo{width:116px}}
+@media(max-width:1000px){.ribbon .group.less3{display:none}}
 
 .tooltip{position:fixed;word-break:keep-all;inset:auto;margin:0;max-width:300px;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--pop);color:var(--text);box-shadow:0 4px 14px #0004;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
 .tooltip b{display:block;font-weight:600}.tooltip span{color:var(--sub)}

@@ -99,6 +99,20 @@ Mac 앱은 유료 서명이 없어 Electron의 기본 자동 업데이트를 쓸
 
 - 공개된 koenig 패키지에는 Lexical 명령의 이름이 없습니다. 카드는 노드의 `kgMenu`에 있는 명령으로, 서식은 선택 영역의 `formatText`로, 실행 취소와 목록은 단축키 이벤트로 처리합니다.
 - 편집기는 `html { font-size: 62.5% }`를 전제로 합니다.
+- 빈 문단의 **+** 단추와 메뉴는 편집기의 것이고, 글자가 있는 문단과 카드 옆의 **+** 는 앱의 것(`Adder.tsx`)입니다. 앱의 단추는 빈 문단을 만들고 편집기의 메뉴를 엽니다. 넣지 않고 떠나면 그 문단을 없앱니다.
+- 편집기 메뉴의 이름은 `kgMenu`의 `label`을 바꿔 한국어로 보여 줍니다(`nameMenu`).
+- 코드 카드는 메뉴에 없어, HTML 카드를 넣는 명령이 부르는 내부 명령에서 카드만 바꿔 넣습니다.
+- 편집기의 `getTopLevelElement`는 고른 카드에서 오류를 내므로 `topOf`를 씁니다.
 - 편집기는 비어 있는 카드에서 벗어나면 그 카드를 지웁니다.
 - 글을 열기만 해도 편집기가 `direction` 값을 바꿉니다. 고친 글인지는 이 값을 빼고 비교합니다.
 - 마크다운 카드가 외부 CDN에서 받으려는 파일은 CSP로 막습니다.
+
+## 앱 아이콘
+
+`scripts/icons.ts`가 모두 그리고, 결과를 커밋합니다. 색은 `src/shared/themes.ts`의 로고 색과 같습니다.
+
+| 파일 | 쓰는 곳 |
+|---|---|
+| `build/icon.ico`, `build/icons/icon.png` | Windows |
+| `build/icons/mac-light.png`, `mac-dark.png` | Mac 앱이 켜져 있을 때의 Dock. 화면이 바뀌면 `app.dock.setIcon`으로 바꿉니다 |
+| `build/icon.icon` | Mac 앱 파일의 아이콘(Icon Composer 형식). macOS 26이 라이트와 다크를 고릅니다. 만들 때 Xcode 26의 `actool`이 필요합니다 |

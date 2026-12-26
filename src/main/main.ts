@@ -81,6 +81,8 @@ async function start(): Promise<void> {
   readLang()
   nativeTheme.themeSource = config.data.settings.mode
   nativeTheme.on('updated', paint)
+  dock()
+  nativeTheme.on('updated', dock)
   setMenu()
   ipcMain.handle('api', async (e, name: unknown, ...args: unknown[]) => {
     // 글에 넣은 다른 사이트의 화면(iframe)은 부를 수 없다
@@ -116,6 +118,8 @@ function explain(x: unknown): string {
 // ---- 창 ----
 
 const theme = () => THEMES[themeKey(nativeTheme.shouldUseDarkColors, process.platform)]
+/** 앱이 켜져 있는 동안의 Dock 아이콘. 꺼져 있을 때는 macOS가 build/icon.icon에서 고른다 */
+const dock = () => app.dock?.setIcon(join(root, 'icons', nativeTheme.shouldUseDarkColors ? 'mac-dark.png' : 'mac-light.png'))
 function paint(): void {
   if (!win || win.isDestroyed()) return
   const c = theme()

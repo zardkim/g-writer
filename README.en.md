@@ -10,6 +10,7 @@ A Windows and Mac app for writing and publishing to your Ghost blog. Write as yo
 
 - **What you see is what you get:** Uses the same editor as Ghost, so posts written on the web open unchanged. If a post has cards the app doesn't know, it tells you instead of opening it and losing content.
 - **Ribbon:** Modeled on [Open Live Writer](https://github.com/OpenLiveWriter/OpenLiveWriter). Text styles, headings, lists, pictures, galleries, bookmarks, callouts and more.
+- **Insert right where you are:** Click a paragraph and use the **+** button to add pictures and cards there.
 - **Font and text size:** Choose a web font and size for each post, including Korean fonts such as Nanum Gothic. Your blog shows them too.
 - **Pictures:** Paste a screenshot or drop a file. They're uploaded when you send the post.
 - **Autosave:** Works offline. Posts are saved in `Documents/g-writer` on your computer.
@@ -91,6 +92,7 @@ Change the model in AI settings. Costs shown are estimates, so check the provide
 
 ## Known limits
 
+- On Mac, the icon shown while the app is closed follows the icon style in System Settings on macOS 26 and later. Earlier versions show the light icon.
 - Text inside the editor's cards comes from Ghost and is always in English.
 - The font and text size apply to the whole post, because Ghost doesn't store them for part of the text. To make part of it larger, use Heading 1-3.
 - They show on the post's page on your blog, but not in newsletters or in themes that don't use Ghost's standard `gh-content` name.

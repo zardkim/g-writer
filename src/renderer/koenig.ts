@@ -2,18 +2,19 @@
 // 공개 패키지에는 Lexical 명령이 나와 있지 않다. 카드는 노드의 kgMenu로, 서식은 선택 영역과 편집기의 단축키로 다룬다.
 // 편집기 버전을 올리면 tests/e2e/app.ts로 다시 확인한다.
 import { DEFAULT_NODES } from '@tryghost/koenig-lexical'
+import { m, t } from '../shared/i18n.ts'
 import { toMarkdown, type SNode } from '../shared/markdown.ts'
 
 type Node = {
   getKey(): string; getType(): string; getTag?(): string; getListType?(): string; getTopLevelElement(): Node | null; getChildren?(): Node[]; getTextContent(): string; hasFormat?(f: Format): boolean
-  replace(n: Node, withChildren?: boolean): Node; insertAfter(n: Node): Node; append(...n: Node[]): Node; remove(): void; getNextSibling(): Node | null; selectEnd?(): unknown; exportJSON(): SNode; isParentRequired?(): boolean
+  replace(n: Node, withChildren?: boolean): Node; insertAfter(n: Node): Node; insertBefore(n: Node): Node; getPreviousSibling(): Node | null; getParent(): Node | null; append(...n: Node[]): Node; remove(): void; getNextSibling(): Node | null; selectEnd?(): unknown; exportJSON(): SNode; isParentRequired?(): boolean
 }
 type Point = { key: string; offset: number; type: 'text' | 'element'; getNode(): Node }
 type Selection = {
   anchor: Point; focus: Point; dirty: boolean; isBackward?(): boolean; isCollapsed?(): boolean; clone(): Selection; getTextContent(): string; insertNodes(n: Node[]): void; insertText?(s: string): void
   getNodes(): Node[]; formatText?(f: Format): void; hasFormat?(f: Format): boolean
 }
-type MenuItem = { insertCommand?: object; insertParams?: unknown }
+type MenuItem = { insertCommand?: object; insertParams?: unknown; label?: string; matches?: string[]; /** 편집기의 원래 이름 */ name?: string }
 type Klass = { new (tag?: string): Node; getType(): string; importJSON(j: SNode): Node; kgMenu?: MenuItem | MenuItem[] }
 type EditorState = { _nodeMap: Map<string, Node>; _selection: Selection | null; read<T>(f: () => T): T }
 type Lexical = {
@@ -32,6 +33,11 @@ export type Look = { formats: Format[]; block: Block | '' }
 const FORMATS: Format[] = ['bold', 'italic', 'underline', 'strikethrough', 'subscript', 'superscript', 'highlight', 'code']
 const isMac = /Mac/.test(navigator.platform)
 
+/** 글 바로 아래의 노드. 편집기의 getTopLevelElement는 고른 카드에서 오류를 낸다 */
+function topOf(n: Node | null | undefined): Node | undefined {
+  for (let p = n?.getParent(); n && p; n = p, p = n.getParent()) if (p.getType() === 'root') return n
+  return undefined
+}
 /** 편집기가 아는 노드의 이름. 모르는 것이 있으면 글을 열지 않는다 */
 const KNOWN = new Set(['root', 'text', 'linebreak', 'paragraph', 'tab', ...DEFAULT_NODES.map((n) => ((n as { replace?: Klass }).replace ?? (n as Klass)).getType())])
 export function unknownCards(lexical: string): string[] {
@@ -42,6 +48,20 @@ export function unknownCards(lexical: string): string[] {
   }
   walk((JSON.parse(lexical) as { root: { type: string } }).root)
   return [...found]
+}
+
+/** + 단추와 /를 누르면 나오는 편집기의 메뉴. 영어 이름만 있어 앱의 말로 바꾼다 */
+const MENU: Record<string, string> = { Image: m('사진'), Divider: m('구분선'), Button: m('단추'), Bookmark: m('북마크'), Gallery: m('갤러리'), 'Public preview': m('공개 미리보기'), 'Call to action': m('행동 유도'), 'Email content': m('메일에만 보이는 내용'), 'Email call to action': m('메일의 행동 유도'), Callout: m('콜아웃'), Signup: m('가입 양식'), Header: m('머리글'), Toggle: m('토글'), Video: m('동영상'), Audio: m('소리'), File: m('파일'), Product: m('상품'), Markdown: m('마크다운'), 'Other...': m('그 밖의 임베드') }
+export function nameMenu(): void {
+  for (const n of DEFAULT_NODES) {
+    for (const i of [((n as { replace?: Klass }).replace ?? (n as Klass)).kgMenu ?? []].flat()) {
+      i.name ??= i.label ?? ''
+      const ko = MENU[i.name]
+      if (!ko) continue
+      i.label = t(ko)
+      if (Array.isArray(i.matches) && !i.matches.includes(ko)) i.matches.push(ko) // /사진으로도 찾는다
+    }
+  }
 }
 
 export class Ribbon {
@@ -122,10 +142,18 @@ export class Ribbon {
     const ed = this.#ed
     const K = ed._nodes.get(c)?.klass as unknown as (new (d: unknown) => Node) | undefined
     if (!K) return
-    ed.update(() => {
-      const top = ed._pendingEditorState?._selection?.anchor?.getNode().getTopLevelElement() as (Node & { insertAfter(n: Node): void }) | null | undefined
-      top?.insertAfter(new K(payload ?? {}))
-    })
+    const html = [ed._nodes.get('html')?.klass.kgMenu ?? []].flat()[0]?.insertCommand
+    if (!html) return
+    // 카드를 넣고 커서를 안에 두는 명령은 밖에서 쓸 수 없다. HTML 카드를 넣는 명령이 그것을 부를 때 카드만 바꾼다
+    const own = Object.getOwnPropertyDescriptor(ed, 'dispatchCommand')
+    const real = ed.dispatchCommand
+    ed.dispatchCommand = (command, p) => real.call(ed, command, p && typeof p === 'object' && 'cardNode' in p ? { ...p, cardNode: new K(payload ?? {}) } : p)
+    try {
+      ed.update(() => { ed.dispatchCommand(html, {}) }, { discrete: true })
+    } finally {
+      if (own) Object.defineProperty(ed, 'dispatchCommand', own)
+      else delete (ed as Partial<Lexical>).dispatchCommand
+    }
   }
   /** 지금 선택한 글. 없으면 undefined */
   picked(): Picked | undefined {
@@ -221,7 +249,7 @@ export class Ribbon {
     ed.update(() => {
       const s = ed._pendingEditorState!
       const tops = s._nodeMap.get('root')!.getChildren!()
-      const at = (p && tops.find((n) => n.getKey() === p.last)) ?? s._selection?.getNodes()[0]?.getTopLevelElement() ?? tops.at(-1)
+      const at = (p && tops.find((n) => n.getKey() === p.last)) ?? topOf(s._selection?.getNodes()[0]) ?? tops.at(-1)
       if (!at) return
       let after = at
       for (const j of nodes) { const n = this.#make(j); after.insertAfter(n); after = n }
@@ -229,6 +257,77 @@ export class Ribbon {
       last = after.getKey()
     }, { tag: 'history-push', discrete: true })
     ed.getElementByKey(last)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+  /** + 단추를 보일 자리. 커서가 있는 문단이나 고른 카드이고, 빈 문단은 편집기가 맡는다 */
+  #spot(): { top: Node; before: boolean } | undefined {
+    const s = this.#ed.getEditorState()
+    return s.read(() => {
+      const sel = s._selection
+      if (!sel || this.#ed.isComposing() || (sel.anchor && !sel.isCollapsed?.())) return
+      const node = sel.anchor?.getNode() ?? sel.getNodes()[0]
+      const top = node && topOf(node)
+      if (!top || this.#blank(top)) return
+      let before = !!sel.anchor && sel.anchor.offset === 0
+      for (let n: Node | null = node!; before && n && n.getKey() !== top.getKey(); n = n.getParent()) before = !n.getPreviousSibling()
+      return { top, before }
+    })
+  }
+  #blank = (n: Node) => n.getType() === 'paragraph' && !n.getChildren?.().length
+  spot(): { y: number; before: boolean } | undefined {
+    if (!this.#ed.getRootElement()?.contains(document.activeElement)) return
+    const at = this.#spot()
+    const box = at && this.#ed.getElementByKey(at.top.getKey())?.getBoundingClientRect()
+    // 카드의 왼쪽 위에는 카드의 아이콘이 있을 수 있어 아래쪽에 둔다
+    return box && { y: /^(paragraph|list|aside|(extended-)?(heading|quote))$/.test(at.top.getType()) ? box.y - 2 : box.bottom - 12, before: at.before }
+  }
+  /** 커서가 있는 문단의 아래(맨 앞이면 위)에 빈 문단을 만들고 편집기의 + 메뉴를 연다 */
+  add(): void {
+    const at = this.#spot()
+    if (!at) return
+    this.#room(at.top.getKey(), at.before)
+    let tries = 30
+    const open = () => {
+      const plus = document.querySelector<HTMLElement>('.paper [data-kg-plus-button] button')
+      if (plus) plus.click()
+      else if (tries-- > 0) requestAnimationFrame(open)
+    }
+    requestAnimationFrame(open)
+  }
+  /** 글 아래의 빈 곳을 눌렀다. 이어서 쓰거나 넣을 빈 문단을 만든다 */
+  end(): void {
+    this.focus('bottom')
+    this.#ed.update(() => {}, { discrete: true }) // 쓰던 카드를 편집기가 먼저 정리한다. 바로 이어서 치는 글자를 놓치지 않게 기다리지 않는다
+    const s = this.#ed.getEditorState()
+    const last = s.read(() => { const n = s._nodeMap.get('root')!.getChildren!().at(-1); return n && !this.#blank(n) ? n.getKey() : undefined })
+    if (last) this.#room(last, false)
+  }
+  /** 빈 문단을 만들고 커서를 옮긴다. 아무것도 쓰지 않고 떠나면 없앤다 */
+  #room(key: string, before: boolean): void {
+    const ed = this.#ed
+    let mine = ''
+    ed.getRootElement()?.focus({ preventScroll: true })
+    ed.update(() => {
+      const top = ed._pendingEditorState!._nodeMap.get(key)
+      if (!top) return
+      const p = new (ed._nodes.get('paragraph')!.klass)()
+      if (before) top.insertBefore(p)
+      else top.insertAfter(p)
+      p.selectEnd?.()
+      mine = p.getKey()
+    }, { tag: 'history-push', discrete: true })
+    ed.getElementByKey(mine)?.scrollIntoView({ block: 'nearest' })
+    /** 아직 비었는지, 커서가 떠났는지 */
+    const state = () => { const s = ed.getEditorState(); return s.read(() => { const n = s._nodeMap.get(mine); return !n || !this.#blank(n) || !n.getParent() ? 'used' : s._selection?.anchor?.key === mine || document.querySelector('[data-kg-plus-menu]') ? 'here' : 'left' }) }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = ed.registerUpdateListener(() => {
+      clearTimeout(timer)
+      if (state() === 'used') return off()
+      timer = setTimeout(() => {
+        if (state() !== 'left') return
+        off()
+        ed.update(() => { const n = ed._pendingEditorState!._nodeMap.get(mine); if (n && (n.getPreviousSibling() || n.getNextSibling())) n.remove() }, { tag: 'history-merge' })
+      }, 150)
+    })
   }
   /** 사진은 여러 장을 한 번에 넣을 수 있다 */
   files(files: File[]): void {

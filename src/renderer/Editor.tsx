@@ -1,8 +1,8 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { KoenigComposer, KoenigEditor } from '@tryghost/koenig-lexical'
 import '@tryghost/koenig-lexical/style.css'
-import { t } from '../shared/i18n.ts'
-import { Ribbon, type KoenigApi } from './koenig.ts'
+import { getLang, t } from '../shared/i18n.ts'
+import { nameMenu, Ribbon, type KoenigApi } from './koenig.ts'
 
 const TYPES = {
   image: { mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml', 'image/avif'], extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif'] },
@@ -45,6 +45,8 @@ function uploader(postId: string) {
 export const Editor = memo(function Editor({ postId, lexical, dark, siteUrl, placeholder, onRibbon, onChange, onTop }: { postId: string; lexical: string; dark: boolean; siteUrl: string; placeholder: string; onRibbon: (r: Ribbon | undefined) => void; onChange: (json: object) => void; onTop: () => void }) {
   const files = useMemo(() => uploader(postId), [postId])
   const cards = useMemo(() => ({ fetchEmbed: (url: string, o: { type?: string } = {}) => window.gw.oembed(url, o.type), siteUrl, unsplash: null, klipy: null, stripeEnabled: false }), [siteUrl])
+  const lang = getLang()
+  useMemo(nameMenu, [lang])
   const register = useCallback((api: unknown) => onRibbon(api ? new Ribbon(api as KoenigApi) : undefined), [onRibbon])
   return (
     <KoenigComposer initialEditorState={lexical} fileUploader={files} cardConfig={cards} darkMode={dark}>

@@ -586,4 +586,17 @@ export const EN: Record<string, string> = {
   "주아": "Jua",
   "나눔손글씨 펜": "Nanum Pen Script",
   "나눔고딕코딩": "Nanum Gothic Coding",
+  // + 단추와 메뉴
+  "여기에 넣기": "Insert here",
+  "여기에 넣기\n이 문단 위에 사진이나 카드를 넣습니다": "Insert here\nAdds a picture or card above this paragraph",
+  "여기에 넣기\n이 문단 아래에 사진이나 카드를 넣습니다. 위에 넣으려면 문단의 맨 앞을 누르세요": "Insert here\nAdds a picture or card below this paragraph. To add one above, click the very start of the paragraph",
+  "단추": "Button",
+  "공개 미리보기": "Public preview",
+  "행동 유도": "Call to action",
+  "메일에만 보이는 내용": "Email content",
+  "메일의 행동 유도": "Email call to action",
+  "가입 양식": "Signup",
+  "머리글": "Header",
+  "상품": "Product",
+  "그 밖의 임베드": "Other embeds",
 }
