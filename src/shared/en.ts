@@ -219,6 +219,7 @@ export const EN: Record<string, string> = {
   "예약됨": "Scheduled",
   "메일로 보냄": "Sent by email",
   "업데이트 확인…": "Check for Updates…",
+  "업데이트의 서명이 맞지 않아 설치하지 않았습니다": "The update's signature is not valid, so it was not installed",
   "받은 파일이 올바르지 않아 설치하지 않았습니다. 다시 시도하세요": "The downloaded file was damaged, so it wasn't installed. Try again",
   "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하세요": "Couldn't check for updates. Check your internet connection",
   "업데이트를 내려받지 못했습니다. 다시 시도하세요": "Couldn't download the update. Try again",

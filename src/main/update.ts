@@ -1,5 +1,5 @@
-// 앱 업데이트. GitHub의 최신 릴리스를 확인하고, 이 컴퓨터용 파일을 받아 해시를 확인한 뒤 설치한다.
-import { createHash } from 'node:crypto'
+// 앱 업데이트. GitHub의 최신 릴리스를 확인하고, 이 컴퓨터용 파일을 받아 서명과 해시를 확인한 뒤 설치한다.
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { accessSync, constants, existsSync } from 'node:fs'
 import { mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -13,7 +13,12 @@ export const GITHUB: Source = {
   downloads: `https://github.com/${REPO}/releases/download/`,
   page: `https://github.com/${REPO}/releases/latest`,
 }
-export type Found = { version: string; name: string; url: string; size: number; sha256: string }
+/** 업데이트에 서명한 키의 공개 키. 개인 키는 릴리스하는 서버에만 있다(scripts/sign.ts). 바꾸면 이미 설치한 앱은 업데이트를 받지 못한다 */
+export const UPDATE_KEY = 'MCowBQYDK2VwAyEA3SZiUCYNuDHNiBUqiQy8aUtYNiOXAdKKzGX/t2c7Vt4='
+/** 파일의 해시 목록. 마지막 줄이 그 위 전체의 서명이다 */
+export const SUMS = 'SHA256SUMS.txt'
+export const SIGNATURE = '# ed25519 '
+export type Found = { version: string; name: string; url: string; size: number; /** 해시 목록의 주소 */ sums: string }
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 const parse = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number)
@@ -24,19 +29,30 @@ export function newer(a: string, b: string): boolean {
   return i >= 0 && x[i]! > y[i]!
 }
 
+/** 서명이 맞는 해시 목록만 읽는다. 파일 이름에 버전이 있어 예전 릴리스의 목록은 새 버전에 쓸 수 없다 */
+export function readSums(text: string, key: string): Map<string, string> {
+  const at = text.lastIndexOf(`\n${SIGNATURE}`) + 1
+  const body = text.slice(0, at)
+  const signature = Buffer.from(text.slice(at + SIGNATURE.length).trim(), 'base64')
+  if (!at || !verify(null, Buffer.from(body), createPublicKey({ key: Buffer.from(key, 'base64'), type: 'spki', format: 'der' }), signature)) throw new UserError(t('업데이트의 서명이 맞지 않아 설치하지 않았습니다'))
+  return new Map([...body.matchAll(/^([0-9a-f]{64}) {2}(\S+)$/gm)].map((m) => [m[2]!, m[1]!]))
+}
+
 /** 릴리스에서 이 컴퓨터용 새 버전을 고른다. 파일이 아직 안 올라왔으면 없는 것으로 본다 */
 export function pick(release: unknown, current: string, platform: string, arch: string, source: Source): Found | undefined {
-  const r = release as { tag_name?: unknown; assets?: { name?: unknown; browser_download_url?: unknown; size?: unknown; digest?: unknown }[] }
+  const r = release as { tag_name?: unknown; assets?: { name?: unknown; browser_download_url?: unknown; size?: unknown }[] }
   if (typeof r?.tag_name !== 'string' || !newer(r.tag_name, current)) return
   const version = r.tag_name.replace(/^v/, '')
   const name = platform === 'darwin' ? `g-writer-${version}-mac-${arch}.zip` : `g-writer-${version}-x64.exe`
-  const a = Array.isArray(r.assets) ? r.assets.find((x) => x.name === name) : undefined
-  const sha256 = typeof a?.digest === 'string' ? /^sha256:([0-9a-f]{64})$/.exec(a.digest)?.[1] : undefined
-  if (!a || !sha256 || typeof a.size !== 'number' || typeof a.browser_download_url !== 'string' || !a.browser_download_url.startsWith(source.downloads)) return
-  return { version, name, url: a.browser_download_url, size: a.size, sha256 }
+  const find = (n: string) => {
+    const a = Array.isArray(r.assets) ? r.assets.find((x) => x.name === n) : undefined
+    return typeof a?.size === 'number' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(source.downloads) ? { size: a.size, url: a.browser_download_url } : undefined
+  }
+  const [a, sums] = [find(name), find(SUMS)]
+  return a && sums && { version, name, ...a, sums: sums.url }
 }
 
-export async function download(f: Found, file: string, fetch: Fetch, progress: (done: number) => void, idleMs = 60_000): Promise<void> {
+export async function download(f: Found, sha256: string, file: string, fetch: Fetch, progress: (done: number) => void, idleMs = 60_000): Promise<void> {
   const stop = new AbortController()
   let timer = setTimeout(() => stop.abort(), idleMs)
   const out = await open(file, 'w', 0o700)
@@ -54,7 +70,7 @@ export async function download(f: Found, file: string, fetch: Fetch, progress: (
       await out.writeFile(chunk)
       progress(got)
     }
-    if (got !== f.size || hash.digest('hex') !== f.sha256) throw new UserError(t('받은 파일이 올바르지 않아 설치하지 않았습니다. 다시 시도하세요'))
+    if (got !== f.size || hash.digest('hex') !== sha256) throw new UserError(t('받은 파일이 올바르지 않아 설치하지 않았습니다. 다시 시도하세요'))
     await out.sync()
   } finally {
     clearTimeout(timer)
@@ -96,7 +112,7 @@ export function target(platform: string, exe: string): string | undefined {
 }
 
 export type UpdaterOptions = {
-  current: string; platform: string; arch: string; folder: string; source: Source; fetch: Fetch
+  current: string; platform: string; arch: string; folder: string; source: Source; /** 서명을 확인할 공개 키 */ key: string; fetch: Fetch
   /** 바꿀 설치본. 없으면 직접 내려받게 한다 */
   target?: string
   changed: () => void
@@ -149,7 +165,11 @@ export class Updater {
     const file = join(this.#o.folder, f.name)
     try {
       await mkdir(this.#o.folder, { recursive: true, mode: 0o700 })
-      await download(f, file, this.#o.fetch, (done) => {
+      const res = await this.#o.fetch(f.sums, { signal: AbortSignal.timeout(20_000) })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const sha256 = readSums(await res.text(), this.#o.key).get(f.name)
+      if (!sha256) throw new UserError(t('업데이트의 서명이 맞지 않아 설치하지 않았습니다'))
+      await download(f, sha256, file, this.#o.fetch, (done) => {
         const progress = Math.floor((done / f.size) * 100)
         if (progress !== this.view.progress) this.#set({ progress })
       })

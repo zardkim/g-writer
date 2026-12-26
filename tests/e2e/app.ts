@@ -1,6 +1,6 @@
 // 빌드한 앱을 실제로 띄워 연결, 작성, 발행, 수정까지 조작한다. scripts/e2e.sh 로 실행한다.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -27,18 +27,23 @@ await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings:
 const mark = join(work, '설치됨')
 const setup = Buffer.from(`#!/bin/sh\necho "$@" > '${mark}'\n#${'x'.repeat(3_000_000)}\n`)
 let release = '0.0.1'
+// 시험용 서명 키. 처음에는 다른 키로 서명한 목록을 준다
+const [right, other] = [generateKeyPairSync('ed25519'), generateKeyPairSync('ed25519')]
+let forged = true
+const sums = () => { const body = `${createHash('sha256').update(setup).digest('hex')}  g-writer-${release}-x64.exe\n`; return `${body}# ed25519 ${sign(null, Buffer.from(body), (forged ? other : right).privateKey).toString('base64')}\n` }
 let broken = true
 const updates = createServer((q, r) => {
   const base = `http://127.0.0.1:${(updates.address() as AddressInfo).port}`
+  if (q.url === '/v/SHA256SUMS.txt') return void r.end(sums())
   if (q.url !== '/latest') return void r.end(broken ? Buffer.alloc(setup.length) : setup)
-  r.end(JSON.stringify({ tag_name: `v${release}`, assets: [{ name: `g-writer-${release}-x64.exe`, size: setup.length, digest: `sha256:${createHash('sha256').update(setup).digest('hex')}`, browser_download_url: `${base}/v/setup.exe` }] }))
+  r.end(JSON.stringify({ tag_name: `v${release}`, assets: [{ name: `g-writer-${release}-x64.exe`, size: setup.length, browser_download_url: `${base}/v/setup.exe` }, { name: 'SHA256SUMS.txt', size: 1, browser_download_url: `${base}/v/SHA256SUMS.txt` }] }))
 })
 await new Promise<void>((ok) => updates.listen(0, '127.0.0.1', ok))
 const errors: string[] = []
 let app: ElectronApplication
 let page: Page
 async function launch(profile = 'profile'): Promise<void> {
-  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, profile)}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_MENU: '1', G_WRITER_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
+  app = await _electron.launch({ colorScheme: null, args: ['--no-sandbox', `--user-data-dir=${join(work, profile)}`, '.'], env: { ...process.env as Record<string, string>, G_WRITER_TEST_FOLDER: folder, G_WRITER_TEST_MENU: '1', G_WRITER_TEST_KEY: right.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), G_WRITER_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
   page = await app.firstWindow()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -695,6 +700,10 @@ try {
     const go = page.locator('.ribbon').getByRole('button', { name: '99.0.0 버전으로 업데이트' })
     await shot('u-단추')
     await fits()
+    await go.click()
+    await page.getByRole('alert').getByText('업데이트의 서명이 맞지 않아').waitFor()
+    assert.ok(!existsSync(mark))
+    forged = false
     await go.click()
     await page.getByRole('alert').getByText('받은 파일이 올바르지 않아').waitFor()
     assert.ok(!existsSync(mark))

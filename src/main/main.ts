@@ -20,7 +20,7 @@ import { Compatible, OpenAi, serverAddress } from './ai-openai.ts'
 import { blogAddress, GhostClient, GhostError, mime } from './ghost.ts'
 import { Publisher } from './publisher.ts'
 import { cleanContent, ConfigStore, PostStore, view, type SavedAi } from './store.ts'
-import { GITHUB, target, Updater } from './update.ts'
+import { GITHUB, target, UPDATE_KEY, Updater } from './update.ts'
 
 const isMac = process.platform === 'darwin'
 const root = join(import.meta.dirname, '..')
@@ -61,6 +61,7 @@ async function start(): Promise<void> {
   updater = new Updater({
     current: app.getVersion(), platform: process.platform, arch: process.arch, folder: join(app.getPath('userData'), 'update'),
     source: source ? { latest: `${source}/latest`, downloads: `${source}/`, page: source } : GITHUB,
+    key: (source && process.env.G_WRITER_TEST_KEY) || UPDATE_KEY,
     fetch: (url, init) => net.fetch(url, init),
     target: source ? app.getPath('exe') : app.isPackaged ? target(process.platform, app.getPath('exe')) : undefined,
     changed: () => { if (win && !win.isDestroyed()) win.webContents.send('update', updater.view) },
