@@ -1,0 +1,44 @@
+{
+  "name": "g-writer",
+  "version": "0.2.0",
+  "description": "Ghost 블로그에 글을 쓰고 발행하는 Windows·Mac 앱",
+  "author": "nuricom",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test tests/*.test.ts",
+    "test:ghost": "scripts/ghost-test.sh",
+    "test:app": "npm run build && scripts/e2e.sh",
+    "build": "node scripts/build.ts",
+    "start": "npm run build && electron ."
+  },
+  "devDependencies": {
+    "@tryghost/koenig-lexical": "2.5.5",
+    "@types/node": "24.19.5",
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.64.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  },
+  "overrides": {
+    "tar": "8.1.10",
+    "semver": "7.8.6",
+    "minimatch": "11.0.19",
+    "glob": "15.0.9",
+    "@electron/asar": "4.3.4"
+  },
+  "main": "dist/main/main.mjs",
+  "productName": "g-writer"
+}

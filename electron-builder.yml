@@ -1,0 +1,38 @@
+# Windows: 설치 파일(관리자 권한 불필요)과 zip, Mac: dmg와 zip. Windows는 scripts/windows.sh로도 만든다.
+appId: kr.nurilab.gwriter
+productName: g-writer
+copyright: nuricom
+directories: { output: release, buildResources: build }
+files: [dist/**/*, package.json]
+asar: true
+# 설치한 앱을 다른 프로그램이 Node 실행기나 디버거로 쓰지 못하게 하고, 바뀐 app.asar는 실행하지 않는다
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  resetAdHocDarwinSignature: true
+publish: null
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }, { target: zip, arch: [x64] }]
+  artifactName: g-writer-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: g-writer
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerLanguages: [en_US, ko_KR] # Windows의 언어를 따른다
+  deleteAppDataOnUninstall: false
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target: [{ target: dmg }, { target: zip }]
+  identity: "-" # 임시(ad-hoc) 서명
+  hardenedRuntime: false
+  artifactName: g-writer-${version}-mac-${arch}.${ext}
