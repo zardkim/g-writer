@@ -33,6 +33,27 @@ const body = () => page.locator('.paper [contenteditable=true]').first()
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
 const menu = async (name: string) => { await button('파일').first().click(); await page.getByRole('menuitem', { name, exact: true }).click() }
+/** 창의 폭을 바꿔도 리본의 단추가 잘리지 않는다 */
+const fits = async () => {
+  const size = (w?: number) => app.evaluate(({ BrowserWindow }, w) => { const b = BrowserWindow.getAllWindows()[0]!; const [now, h] = b.getSize(); b.setSize(w ?? b.getMinimumSize()[0]!, h!); return now! }, w)
+  const start = await size(1400)
+  for (const w of [1400, 1280, 1266, 1201, 1100, 1001, undefined]) {
+    await size(w)
+    await page.waitForTimeout(150)
+    const names = ['홈', '삽입', '블로그 계정', 'Home', 'Insert', 'Blog account']
+    for (const n of names) {
+      const b = page.getByRole('tab', { name: n, exact: true })
+      if (!(await b.count())) continue
+      await b.click()
+      const [need, have, win] = await page.evaluate(() => { const e = document.querySelector('.tools')!; return [e.scrollWidth, e.clientWidth, innerWidth] })
+      if (process.env.WIDTHS) console.log('폭', n, win, need, have)
+      assert.ok(need! <= have!, `${n}: 창 ${win}, 리본 ${need} > ${have}`)
+    }
+    if (!w) await shot('10-좁은 창')
+  }
+  await size(start)
+  await tab(await page.getByRole('tab', { name: '홈', exact: true }).count() ? '홈' : 'Home')
+}
 const shot = async (n: string) => { if (shots) await page.screenshot({ path: join(shots, `${n}.png`) }) }
 const saved = () => page.locator('.status').getByText('저장됨', { exact: true }).waitFor()
 type N = { type: string; tag?: string; text?: string; format?: number; src?: string; children?: N[]; [k: string]: unknown }
@@ -286,6 +307,7 @@ try {
     await body().waitFor()
     await tab('홈')
     await shot('7-어둡게')
+    await fits() // 발행된 글은 단추의 글자가 가장 길다
     await page.keyboard.press('Control+n')
     await page.getByLabel('제목', { exact: true }).fill('닫기 직전에 쓴 글')
   })
@@ -323,6 +345,7 @@ try {
     await page.keyboard.press('Escape')
     for (const n of ['Insert', 'Blog account', 'Home']) { await tab(n); assert.deepEqual(await korean(), [], n) }
     await shot('9-영어')
+    await fits()
     for (const n of ['Connect blog', 'Open post', 'About']) {
       if (n === 'Connect blog') { await tab('Blog account'); await page.locator('.tools').getByRole('button', { name: n }).click() } else { await button('File').click(); await page.getByRole('menuitem', { name: n, exact: true }).click() }
       await page.getByRole('dialog').waitFor()

@@ -40,13 +40,13 @@ dialog button.danger{color:var(--danger)}
 .menu>div{padding:6px}.menu .recent{border-left:1px solid var(--line);background:var(--side)}.menu h3{margin:6px 10px 8px;font-size:12px;color:var(--sub)}.menu hr{margin:6px 8px;border:0;border-top:1px solid var(--line)}
 .ribbon .menu button{width:100%;height:38px;justify-content:flex-start;gap:12px;padding:0 10px;border:0;background:none}.ribbon .menu .recent button{height:30px}.menu .icon{color:var(--link)}
 .tools{display:flex;height:102px;padding:5px 4px 3px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border:1px solid var(--line);border-width:1px 0;background:var(--surface)}
-.group{display:flex;flex:none;flex-direction:column;justify-content:space-between;padding:0 7px;border-right:1px solid var(--line)}
+.group{display:flex;flex:none;flex-direction:column;justify-content:space-between;padding:0 4px;border-right:1px solid var(--line)}
 .group>div{display:flex;flex:1;align-items:center;gap:2px}.group>small{text-align:center;font-size:11px;color:var(--sub)}
 .stack{display:grid;gap:3px}.stack>div{display:flex;gap:1px}
 .ribbon .tools button{border-color:transparent;background:none}.ribbon .tools button:hover:not(:disabled){border-color:var(--line);background:var(--soft)}.ribbon .tools button[aria-pressed=true]{border-color:var(--link);background:var(--sel);color:var(--onSel)}
 .ribbon button.big{flex-direction:column;gap:4px;height:70px;min-width:58px;padding:0 7px;font-size:12px}.ribbon button.small{height:26px;justify-content:flex-start;padding:0 7px;font-size:12px}.ribbon button.toggle{width:28px;height:28px;padding:0}
 .big .icon,.small .icon{color:var(--link)}
-.ribbon .tools button.combo{width:148px;height:27px;padding:0 6px;border-color:var(--edge);background:var(--field);font-size:12px}.combo .clip{flex:1;text-align:left}
+.ribbon .tools button.combo{width:134px;height:27px;padding:0 6px;border-color:var(--edge);background:var(--field);font-size:12px}.combo .clip{flex:1;text-align:left}
 .gallery{display:flex;border:1px solid var(--line);border-radius:var(--r)}.ribbon .gallery button.style{min-width:78px;height:58px;padding:0 9px;border-radius:0}
 .style.h2{font-size:17px!important;font-weight:700}.style.h3{font-size:15px!important;font-weight:700}.style.h4{font-weight:700!important}
 
@@ -90,3 +90,8 @@ dialog .posts .go{flex:1;flex-direction:column;align-items:flex-start;gap:2px;he
 .none{padding:40px 0;text-align:center;color:var(--sub)}
 .choices{display:grid;gap:8px}dialog .choices button{flex-direction:column;align-items:flex-start;gap:2px;height:auto;padding:10px 14px}
 dialog h3{margin:0;font-size:13px}.licenses{flex:1;overflow-y:auto}.licenses summary{padding:6px 0}.licenses pre{margin:0 0 10px;padding:10px;font-size:11px;white-space:pre-wrap;background:var(--soft);user-select:text}
+
+/* 창이 좁으면 리본에서 다른 곳에도 있는 그룹부터 숨긴다: 모두 선택, 삽입(삽입 탭), 클립보드 */
+@media(max-width:1265px){.group.less1{display:none}}
+@media(max-width:1200px){.group.less2{display:none}}
+@media(max-width:1000px){.group.less3{display:none}.ribbon button.big{min-width:50px;padding:0 3px}}

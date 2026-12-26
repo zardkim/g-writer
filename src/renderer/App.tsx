@@ -321,8 +321,9 @@ function FileMenu({ items, current, onOpen }: { items: (MenuItem | undefined)[];
 function Quick({ icon, label, disabled, onClick }: { icon: IconName; label: string; disabled?: boolean; onClick: () => void }) {
   return <button type="button" className="plain square quick" aria-label={label} title={label} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}><Icon name={icon} size={16} /></button>
 }
-function Group({ name, children }: { name: string; children: ReactNode }) {
-  return <div className="group" role="group" aria-label={name}><div>{children}</div><small aria-hidden="true">{name}</small></div>
+/** less: 창이 좁을 때 숨기는 순서. 다른 탭이나 단축키로도 할 수 있는 것에만 쓴다 */
+function Group({ name, less, children }: { name: string; less?: 1 | 2 | 3; children: ReactNode }) {
+  return <div className={`group${less ? ` less${less}` : ''}`} role="group" aria-label={name}><div>{children}</div><small aria-hidden="true">{name}</small></div>
 }
 function Big({ icon, label, tip, disabled, onClick }: { icon: IconName; label: string; tip?: string; disabled?: boolean; onClick: () => void }) {
   return <button type="button" className="big" disabled={disabled} title={tip ? `${label} (${tip})` : label} onClick={onClick}><Icon name={icon} size={26} /><span>{label}</span></button>
@@ -355,13 +356,13 @@ function Home({ ribbon, publish }: { ribbon: Ribbon | undefined; publish: ReactN
   const off = !ribbon
   const edit = (c: EditCommand) => void window.gw.edit(c)
   return <>
-    <Group name={t('클립보드')}><Big icon="paste" label={t('붙여넣기')} tip={keys('V')} onClick={() => edit('paste')} /><div className="stack"><Small icon="cut" label={t('잘라내기')} onClick={() => edit('cut')} /><Small icon="copy" label={t('복사')} onClick={() => edit('copy')} /></div></Group>
+    <Group name={t('클립보드')} less={3}><Big icon="paste" label={t('붙여넣기')} tip={keys('V')} onClick={() => edit('paste')} /><div className="stack"><Small icon="cut" label={t('잘라내기')} onClick={() => edit('cut')} /><Small icon="copy" label={t('복사')} onClick={() => edit('copy')} /></div></Group>
     {publish}
     <Group name={t('글꼴')}><div className="stack">{FORMATS.map((row, i) => <div key={i}>{row.map(([f, icon, l]) => <Toggle key={f} icon={icon} label={t(l)} on={look.formats.includes(f)} disabled={off} onClick={() => ribbon?.format(f)} />)}{i === 0 && <Toggle icon="clear" label={t('서식 지우기')} disabled={off} onClick={() => ribbon?.clear()} />}</div>)}</div></Group>
     <Group name={t('단락')}>{LISTS.map(([b, icon, l]) => <Toggle key={b} icon={icon} label={t(l)} on={look.block === b} disabled={off} onClick={() => ribbon?.block(b)} />)}</Group>
     <Group name={t('HTML 스타일')}><div className="gallery">{STYLES.map(([b, l]) => <button key={b} type="button" className={`style ${b}`} aria-pressed={look.block === b} disabled={off} onClick={() => ribbon?.block(b)}>{t(l)}</button>)}</div></Group>
-    <Group name={t('삽입')}><Big icon="link" label={t('하이퍼링크')} tip={t('글자를 선택하고 {0}', keys('K'))} disabled={off} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} /><Big icon="video" label={t('동영상')} disabled={off} onClick={() => ribbon?.card('video')} /></Group>
-    <Group name={t('편집')}><Big icon="selectAll" label={t('모두 선택')} tip={keys('A')} onClick={() => edit('selectAll')} /></Group>
+    <Group name={t('삽입')} less={2}><Big icon="link" label={t('하이퍼링크')} tip={t('글자를 선택하고 {0}', keys('K'))} disabled={off} onClick={() => ribbon?.link()} /><Pictures ribbon={ribbon} /><Big icon="video" label={t('동영상')} disabled={off} onClick={() => ribbon?.card('video')} /></Group>
+    <Group name={t('편집')} less={1}><Big icon="selectAll" label={t('모두 선택')} tip={keys('A')} onClick={() => edit('selectAll')} /></Group>
   </>
 }
 function Insert({ ribbon }: { ribbon: Ribbon | undefined }) {
