@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 import { GhostClient } from '../../src/main/ghost.ts'
 import { plainLexical } from '../../src/shared/api.ts'
@@ -526,6 +527,70 @@ try {
     const h = await ghost.get(g.id)
     assert.equal(h.title, '카드 왕복 2')
     assert.equal(plainLexical(h.lexical!), plainLexical(g.lexical!))
+  })
+  await step('임베드의 스크립트는 컴퓨터의 파일이어도 실행하지 않는다', async () => {
+    const script = join(work, 'x.js')
+    await writeFile(script, "parent.document.documentElement.dataset.ran = '1'; document.documentElement.dataset.ran = '1'")
+    const one = (await disk())[0]!
+    const para = (s: string) => ({ type: 'paragraph', version: 1, direction: null, format: '', indent: 0, children: [{ type: 'extended-text', version: 1, detail: 0, format: 0, mode: 'normal', style: '', text: s }] })
+    await mkdir(join(folder, '2026-01-02-0123456789ab'))
+    await writeFile(join(folder, '2026-01-02-0123456789ab', 'post.json'), JSON.stringify({ ...one, id: '2026-01-02-0123456789ab', title: '섞인 글', remote: undefined, uploads: {}, featureImage: '', lexical: JSON.stringify({ root: { type: 'root', version: 1, direction: null, format: '', indent: 0, children: [para('앞 문단'), { type: 'image', version: 1, src: 'data:image/png;base64,' + PNG.toString('base64'), width: 1, height: 1, title: '', alt: '', caption: '', cardWidth: 'regular', href: '' }, { type: 'embed', version: 1, url: 'https://example.com', embedType: 'rich', html: `<p>임베드</p><script src="${pathToFileURL(script).href}"></script><script>parent.document.documentElement.dataset.ran = '1'</script>`, metadata: {}, caption: '' }, para('뒤 문단')] } }) }))
+    await page.keyboard.press('Control+o')
+    await page.getByRole('dialog').getByText('섞인 글').click()
+    await page.frameLocator('[data-testid=embed-iframe]').getByText('임베드').waitFor()
+    await page.waitForTimeout(500)
+    assert.deepEqual(await Promise.all(page.frames().map((f) => f.evaluate(() => document.documentElement.dataset.ran))), page.frames().map(() => undefined))
+    assert.match(page.url(), /^app:/)
+    // 막았다는 알림은 오류로 세지 않는다
+    for (const x of ['Not allowed to load local resource', 'Executing inline script violates']) {
+      const told = errors.findIndex((e) => e.startsWith(x))
+      assert.ok(told >= 0, x)
+      errors.splice(told, 1)
+    }
+  })
+  await step('카드가 섞인 선택에도 스타일을 바꾼다', async () => {
+    await tab('홈')
+    await body().locator('p').first().click()
+    await page.keyboard.press('Control+a')
+    await button('제목 2').click()
+    await body().locator('h3').nth(1).waitFor()
+    assert.deepEqual(await body().locator('h3').allInnerTexts(), ['앞 문단', '뒤 문단'])
+    await saved()
+  })
+  await step('보내는 동안 다른 글을 열어도 보낸 글에만 답한다', async () => {
+    const [mine, title] = ['2026-01-02-0123456789ab', '섞인 글']
+    await button('초안 전송').click()
+    await page.getByText('초안을 보냈습니다').waitFor()
+    const sentId = (await disk()).find((p) => p.title === title)!.remote!.id
+    await page.waitForTimeout(1100)
+    await ghost.edit(sentId, { title: '웹에서 바꿈', updated_at: (await ghost.get(sentId)).updated_at })
+    // 답을 늦춰, 다른 글을 연 뒤에 충돌이 오게 한다
+    await app.evaluate(({ ipcMain }) => {
+      const all = (ipcMain as unknown as { _invokeHandlers: Map<string, (e: unknown, name: string, ...a: unknown[]) => Promise<unknown>> })._invokeHandlers
+      const old = all.get('api')!
+      const g = globalThis as { calls?: unknown[][] }
+      g.calls = []
+      all.set('api', async (e, name, ...a) => {
+        const r = await old(e, name, ...a)
+        if (name === 'sendPost' && g.calls!.push(a) === 1) await new Promise((ok) => setTimeout(ok, 1500))
+        return r
+      })
+    })
+    await page.getByLabel('제목', { exact: true }).fill('섞인 글 2')
+    await button('초안 전송').click()
+    await page.keyboard.press('Control+o')
+    await page.getByRole('dialog').locator('.go').filter({ hasText: '카드 왕복 2' }).click()
+    const d = page.getByRole('dialog', { name: '웹에서 먼저 고친 글입니다' })
+    await d.getByText('섞인 글 2', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('제목', { exact: true }).inputValue(), '카드 왕복 2')
+    await shot('5-다른 글의 충돌')
+    await d.getByRole('button', { name: /^내 글을 새 초안으로 보내기/ }).click()
+    await d.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => !document.querySelector('.status')?.textContent?.includes('보내는 중'))
+    await button('수정 발행').waitFor()
+    for (const end = Date.now() + 5000; (await app.evaluate(() => (globalThis as { calls?: unknown[][] }).calls!.length)) < 2 && Date.now() < end;) await page.waitForTimeout(100)
+    assert.deepEqual((await app.evaluate(() => (globalThis as { calls?: unknown[][] }).calls!)).map((a) => [a[0], a[2] ?? null]), [[mine, null], [mine, 'new']])
+    assert.equal((await ghost.get(sentId)).title, '웹에서 바꿈')
   })
   await step('저장하지 못하면 창을 닫지 않고 묻는다', async () => {
     const answer = (n: number) => app.evaluate(({ dialog }, response) => { dialog.showMessageBox = (async () => { (globalThis as { asked?: number }).asked = ((globalThis as { asked?: number }).asked ?? 0) + 1; return { response, checkboxChecked: false } }) as typeof dialog.showMessageBox }, n)

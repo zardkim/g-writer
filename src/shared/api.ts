@@ -20,6 +20,8 @@ export type Content = {
   font: string
   size: number
 }
+/** 이 컴퓨터나 같은 네트워크 안의 주소인지 */
+export const nearHost = (h: string): boolean => h === 'localhost' || h === '[::1]' || /^(127|10)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h)
 export type Remote = { id: string; url: string; status: 'draft' | 'published' | 'scheduled' | 'sent'; updatedAt: string; /** 연결한 블로그 주소 */ blog: string }
 export type Post = Content & {
   format: 1
@@ -29,6 +31,8 @@ export type Post = Content & {
   remote?: Remote
   /** gwmedia: 주소와 블로그에 올린 주소 */
   uploads: Record<string, string>
+  /** uploads의 파일을 올린 블로그. 0.6.0까지의 글에는 없다 */
+  uploadsTo?: string
   /** 마지막으로 블로그와 같았던 내용의 해시 */
   sentHash?: string
   /** 새 글을 보냈지만 응답을 받지 못했다. 다음에 보내기 전에 블로그에 생겼는지 확인한다 */

@@ -113,14 +113,14 @@ export class Publisher {
 
   /** 올리지 않은 파일을 올리고, 본문의 주소를 바꾼 사본을 돌려준다. 저장된 글은 내 컴퓨터의 파일을 계속 가리킨다 */
   async #upload(client: GhostClient, post: Post): Promise<Content> {
-    const uploads = { ...post.uploads }
+    // 다른 블로그에 올린 주소는 다시 쓰지 않는다. 블로그가 파일을 다른 주소(CDN)에 둘 수도 있다
+    const uploads = Object.fromEntries(Object.entries(post.uploads).filter(([, u]) => post.uploadsTo === client.url || u.startsWith(`${client.url}/`)))
     for (const url of new Set(`${post.lexical}\n${post.featureImage}`.match(LOCAL))) {
-      // 다른 블로그에 올린 주소는 다시 쓰지 않는다
-      if (uploads[url]?.startsWith(`${client.url}/`)) continue
+      if (uploads[url]) continue
       const file = this.#store.mediaFile(url)
       const data = await readFile(file).catch(() => { throw new Error(t('글에 넣은 파일을 찾을 수 없습니다: {0}', basename(file))) })
       uploads[url] = await client.upload(basename(file), data)
-      await this.#store.update(post.id, (p) => ({ ...p, uploads: { ...p.uploads, [url]: uploads[url]! } })) // 중간에 실패해도 다시 올리지 않는다
+      await this.#store.update(post.id, (p) => ({ ...p, uploads: { ...uploads }, uploadsTo: client.url })) // 중간에 실패해도 다시 올리지 않는다
     }
     const swap = (s: string) => s.replace(LOCAL, (u) => uploads[u]!)
     return { ...post, lexical: swap(post.lexical), featureImage: swap(post.featureImage) }

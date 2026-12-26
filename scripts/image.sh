@@ -10,7 +10,7 @@ if docker manifest inspect --insecure "$LOCAL:$VERSION" >/dev/null 2>&1; then
   echo "Harbor에는 이미 있습니다: $VERSION"
 else
   node scripts/site.ts
-  docker build -q -t "$IMAGE:$VERSION" -t "$IMAGE:latest" -t "$LOCAL:$VERSION" -t "$LOCAL:latest" deploy
+  docker build --pull -q -t "$IMAGE:$VERSION" -t "$IMAGE:latest" -t "$LOCAL:$VERSION" -t "$LOCAL:latest" deploy
   docker push -q "$LOCAL:latest"
   docker push -q "$LOCAL:$VERSION" # 이 태그가 있으면 끝난 것으로 본다
 fi

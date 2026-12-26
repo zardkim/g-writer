@@ -59,6 +59,16 @@ test('넣은 파일의 이름을 안전하게 바꾼다', async () => {
   assert.match((await store.addFile(b.id, '사진', new Uint8Array([4]))).url, /\/file-[0-9a-f]{10}$/)
 })
 
+test('확장자가 한글이거나 점으로 끝나는 파일도 다시 찾는다', async () => {
+  const b = store.blank()
+  for (const n of ['문서.한글', 'a.', 'a.tar.gz']) {
+    const a = await store.addFile(b.id, n, Buffer.from(n))
+    assert.equal(await readFile(store.mediaFile(a.url), 'utf8'), n)
+    assert.doesNotMatch(a.url, /\.$/)
+  }
+  assert.ok(store.mediaFile(`gwmedia://post/${b.id}/file-0123456789.`)) // 0.6.0까지 만든 이름
+})
+
 test('편집기가 direction만 바꾸면 고친 것으로 보지 않는다', async () => {
   const p = { ...store.blank() }
   const { contentHash } = await import('../src/main/store.ts')

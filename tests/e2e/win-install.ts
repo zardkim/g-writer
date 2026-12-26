@@ -24,7 +24,7 @@ assert.ok(existsSync(join(dir, 'LICENSES.chromium.html')))
 
 // 설치본은 Node 실행기나 디버거로 쓸 수 없어야 한다. 그래서 Playwright도 화면에만 붙는다
 const fuses = execFileSync('npx', ['@electron/fuses', 'read', '--app', `"${exe}"`], { encoding: 'utf8', shell: true })
-for (const x of ['RunAsNode is Disabled', 'EnableNodeOptionsEnvironmentVariable is Disabled', 'EnableNodeCliInspectArguments is Disabled', 'EnableEmbeddedAsarIntegrityValidation is Enabled', 'OnlyLoadAppFromAsar is Enabled']) assert.ok(fuses.includes(x), `${x}\n${fuses}`)
+for (const x of ['RunAsNode is Disabled', 'EnableNodeOptionsEnvironmentVariable is Disabled', 'EnableNodeCliInspectArguments is Disabled', 'EnableEmbeddedAsarIntegrityValidation is Enabled', 'OnlyLoadAppFromAsar is Enabled', 'GrantFileProtocolExtraPrivileges is Disabled']) assert.ok(fuses.includes(x), `${x}\n${fuses}`)
 console.log('ok   실행 파일 보호 설정')
 spawn(exe, ['--remote-debugging-port=9333', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'gw-install-'))}`], { stdio: 'ignore' })
 const port = () => spawnSync('curl', ['-sf', '-m', '2', 'http://127.0.0.1:9333/json/version']).status === 0

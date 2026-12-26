@@ -441,6 +441,22 @@ try {
     await d().getByRole('button', { name: '닫기', exact: true }).last().click()
     assert.equal(messages().length, claude)
   })
+  await step('사진이 섞인 글을 모두 선택해 묻는다', async () => {
+    const one = JSON.parse(await readFile(join(folder, (await posts())[0]!, 'post.json'), 'utf8')) as object
+    const para = (s: string) => ({ type: 'paragraph', version: 1, direction: null, format: '', indent: 0, children: [{ type: 'extended-text', version: 1, detail: 0, format: 0, mode: 'normal', style: '', text: s }] })
+    await mkdir(join(folder, '2026-01-02-0123456789ab'))
+    await writeFile(join(folder, '2026-01-02-0123456789ab', 'post.json'), JSON.stringify({ ...one, id: '2026-01-02-0123456789ab', title: '섞인 글', remote: undefined, uploads: {}, featureImage: '', lexical: JSON.stringify({ root: { type: 'root', version: 1, direction: null, format: '', indent: 0, children: [para('앞 문단'), { type: 'image', version: 1, src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 1, height: 1, title: '', alt: '산', caption: '', cardWidth: 'regular', href: '' }, para('뒤 문단')] } }) }))
+    await page.keyboard.press('Control+o')
+    await page.getByRole('dialog').getByText('섞인 글').click()
+    await body().locator('p').first().click()
+    await page.keyboard.press('Control+a')
+    await page.waitForTimeout(250)
+    reply = { text: '<draft>\n다듬은 글\n</draft>' }
+    await press('다듬기')
+    await ai().getByRole('button', { name: '아래에 넣기' }).waitFor()
+    assert.match(messages().at(-1)!.body!.messages.at(-1)!.content, /^<selection>\n앞 문단\n\n\[image: 산\]\n\n뒤 문단\n<\/selection>/)
+    assert.equal(await ai().getByRole('button', { name: '선택한 글 바꾸기' }).count(), 0) // 사진이 지워지지 않게 바꾸기는 막는다
+  })
   await step('좁은 창, 새 대화, 영어, 끄기', async () => {
     await app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]!; b.setSize(b.getMinimumSize()[0]!, b.getSize()[1]!) })
     await page.waitForTimeout(250)

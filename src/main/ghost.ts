@@ -1,6 +1,6 @@
 // Ghost Admin API. 메인 프로세스에서만 쓴다.
 import { createHmac } from 'node:crypto'
-import type { Remote } from '../shared/api.ts'
+import { nearHost, type Remote } from '../shared/api.ts'
 import { t } from '../shared/i18n.ts'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -30,9 +30,7 @@ export function blogAddress(input: string): string {
     throw new Error(t('블로그 주소를 확인하세요'))
   }
   if (u.username || u.password) throw new Error(t('블로그 주소에 아이디나 비밀번호를 넣지 마세요'))
-  const h = u.hostname
-  const near = h === 'localhost' || h === '[::1]' || /^(127|10)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h)
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && near)) throw new Error(t('HTTPS 주소만 쓸 수 있습니다'))
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && nearHost(u.hostname))) throw new Error(t('HTTPS 주소만 쓸 수 있습니다'))
   // 관리자 화면 주소를 그대로 붙여 넣어도 된다
   return `${u.origin}${u.pathname.replace(/\/ghost(\/.*)?$/, '').replace(/\/+$/, '')}`
 }

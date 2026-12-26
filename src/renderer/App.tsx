@@ -18,7 +18,7 @@ const mac = window.gw.platform === 'darwin'
 const keys = (k: string) => (mac ? `⌘${k}` : `Ctrl+${k}`)
 const contentOf = (p: PostView): Content => ({ title: p.title, lexical: p.lexical, tags: p.tags, featureImage: p.featureImage, slug: p.slug, excerpt: p.excerpt, metaTitle: p.metaTitle, metaDescription: p.metaDescription, visibility: p.visibility, font: p.font, size: p.size })
 
-type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'ai' } | { kind: 'options' } | { kind: 'welcome' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
+type Ask = { kind: 'connect' } | { kind: 'about' } | { kind: 'ai' } | { kind: 'options' } | { kind: 'welcome' } | { kind: 'open'; first: 'local' | 'blog' } | { kind: 'publish' } | { kind: 'conflict'; /** 보낸 글. 그사이 다른 글을 열었을 수 있다 */ id: string; title: string; mode: SendMode; result: Exclude<SendResult, { kind: 'sent' }> }
 type Tab = 'home' | 'insert' | 'blog'
 type SaveState = 'saved' | 'waiting' | 'saving' | 'failed'
 
@@ -110,7 +110,12 @@ export function App({ first, start }: { first: State; start: PostView }) {
     setEpoch((e) => e + 1)
   }, [])
   /** 지금 글을 저장한 뒤 다른 글로 바꾼다. 저장하지 못하면 바꾸지 않는다 */
-  const go = useCallback(async (load: () => Promise<PostView>) => { await flush(); show(await load()) }, [flush, show])
+  const go = useCallback(async (load: () => Promise<PostView>) => {
+    await flush()
+    const p = await load()
+    while (now.current.changed && now.current.post.id !== p.id) await flush() // 불러오는 동안 친 글자
+    show(p)
+  }, [flush, show])
   const blank = useCallback(() => void go(() => window.gw.newPost()).then(() => title.current?.focus(), () => {}), [go])
 
   // ---- 블로그 ----
@@ -129,17 +134,17 @@ export function App({ first, start }: { first: State; start: PostView }) {
   }, [blogUrl, loadTags])
 
   const live = post.remote?.status === 'published' || post.remote?.status === 'sent'
-  const send = useCallback(async (mode: SendMode, resolve?: Resolve) => {
+  const send = useCallback(async (mode: SendMode, resolve?: Resolve, to?: { id: string; title: string }) => {
     setAsk(undefined)
     setNotice(undefined)
     setSending(mode)
     try {
       try { await flush() } catch { return } // 저장 실패는 flush가 알린다
-      const id = now.current.post.id
       const before = now.current.content
+      const { id, title } = to ?? { id: now.current.post.id, title: before.title }
       const r = await window.gw.sendPost(id, mode, resolve)
       setOnline(true)
-      if (r.kind !== 'sent') return setAsk({ kind: 'conflict', mode, result: r })
+      if (r.kind !== 'sent') return setAsk({ kind: 'conflict', id, title, mode, result: r })
       const n = now.current
       if (n.post.id !== id) return
       // 보내는 동안 고친 항목은 그대로 두고, Ghost가 정한 주소와 태그만 받는다
@@ -341,7 +346,7 @@ export function App({ first, start }: { first: State; start: PostView }) {
       {ask?.kind === 'connect' && <ConnectDialog state={state} onState={setState} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'open' && <OpenDialog connected={!!state.blog} first={ask.first} current={post.id} onOpen={go} onClose={() => setAsk(undefined)} />}
       {ask?.kind === 'publish' && <PublishDialog content={content} blog={state.blog!.title} live={live} onGo={() => void send('publish')} onClose={() => setAsk(undefined)} />}
-      {ask?.kind === 'conflict' && <ConflictDialog result={ask.result} mode={ask.mode} onSend={(m, r) => void send(m, r)} onClose={() => setAsk(undefined)} onPull={() => { setAsk(undefined); void go(() => window.gw.pullPost(post.id)).catch((e: unknown) => setNotice({ text: errorText(e), bad: true })) }} />}
+      {ask?.kind === 'conflict' && <ConflictDialog title={ask.title} result={ask.result} mode={ask.mode} onSend={(m, r) => void send(m, r, ask)} onClose={() => setAsk(undefined)} onPull={() => go(() => window.gw.pullPost(ask.id)).catch((e: unknown) => setNotice({ text: errorText(e), bad: true })).finally(() => setAsk(undefined))} />}
       <Tooltips />
     </div>
   )

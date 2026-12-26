@@ -171,6 +171,7 @@ export const EN: Record<string, string> = {
   "Add custom integration을 누르고 이름을 g-writer로 적습니다.": "Choose Add custom integration and name it g-writer.",
   "Admin API key를 복사해 위에 붙여 넣습니다.": "Copy the Admin API key and paste it above.",
   "이 키로는 글뿐 아니라 회원 정보도 볼 수 있습니다. 이 컴퓨터의 보안 저장소로 암호화해 저장합니다.": "This key gives access to member data as well as posts. It's encrypted with this computer's secure storage.",
+  "HTTPS가 아닌 외부 주소입니다. 보내는 글과 키를 중간에서 다른 사람이 볼 수 있습니다.": "This is an outside address without HTTPS. Others along the way could read the text and key you send.",
   "HTTPS가 아니면 같은 네트워크의 다른 사람이 키를 볼 수 있습니다.": "Without HTTPS, others on the same network could see the key.",
   "취소": "Cancel",
   "확인하는 중…": "Checking…",

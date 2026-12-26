@@ -41,6 +41,18 @@ function list(l: Tokens.List, indent = 0): SNode {
   })
   return el('list', items, { listType: l.ordered ? 'number' : 'bullet', start: Number(l.start || 1), tag: l.ordered ? 'ol' : 'ul' })
 }
+/** 표는 마크다운 카드에 넣는다. 카드의 HTML은 블로그에서 실행되므로 글자로 바꾸고 줄바꿈만 남긴다 */
+function table(k: Tokens.Table): string {
+  const plain = (n: SNode): SNode => {
+    if (n.children) return { ...n, children: n.children.map(plain), ...(n.url ? { url: String(n.url).replace(/[\s<>()|\\]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`) } : {}) }
+    if (typeof n.text !== 'string') return n
+    const code = Number(n.format) & CODE && !n.text.includes('`')
+    return code ? n : { ...n, format: Number(n.format) & ~CODE, text: n.text.replace(/[\\`*[\]]/g, '\\$&').replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/&lt;br\s*\/?>/gi, '<br>') }
+  }
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`
+  const cell = (c: Tokens.TableCell) => line(inline(c.tokens).map(plain)).replace(/\n/g, ' ').replace(/\|/g, '\\|')
+  return [row(k.header.map(cell)), row(k.align.map((a) => (a === 'center' ? ':---:' : a === 'right' ? '---:' : a === 'left' ? ':---' : '---'))), ...k.rows.map((r) => row(r.map(cell)))].join('\n')
+}
 export function fromMarkdown(md: string): SNode[] {
   return lexer(md.trim()).flatMap((k): SNode[] => {
     switch (k.type) {
@@ -50,7 +62,7 @@ export function fromMarkdown(md: string): SNode[] {
       case 'list': return [list(k as Tokens.List)]
       case 'code': return [{ type: 'codeblock', version: 1, code: (k as Tokens.Code).text, language: (k as Tokens.Code).lang ?? '', caption: '' }]
       case 'hr': return [{ type: 'horizontalrule', version: 1 }]
-      case 'table': return [{ type: 'markdown', version: 1, markdown: k.raw.trim() }] // 편집기에 표가 없다
+      case 'table': return [{ type: 'markdown', version: 1, markdown: table(k as Tokens.Table) }] // 편집기에 표가 없다
       default: {
         const kids = inline('tokens' in k && k.tokens ? k.tokens : [k])
         return kids.length ? [el('paragraph', kids)] : []

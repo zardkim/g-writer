@@ -1,6 +1,6 @@
 // 오른쪽 창의 AI 대화. 글은 단추를 눌렀을 때만 바뀐다
 import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { MODELS, modelName, modelOf, modelsOf, PROVIDERS, type AiErrorKind, type AiProblem, type Answer, type ChatView, type ModelInfo, type Provider, type Scope, type Suggestion } from '../shared/ai.ts'
+import { exposed, MODELS, modelName, modelOf, modelsOf, PROVIDERS, type AiErrorKind, type AiProblem, type Answer, type ChatView, type ModelInfo, type Provider, type Scope, type Suggestion } from '../shared/ai.ts'
 import type { Content, Settings, State, Tag } from '../shared/api.ts'
 import { m, t } from '../shared/i18n.ts'
 import { draftOpen, fromMarkdown, postMarkdown, splitDraft, type SNode } from '../shared/markdown.ts'
@@ -234,6 +234,8 @@ function Suggest({ s, content, allTags, onChange, onClose }: { s: Suggestion; co
   </div>
 }
 
+const Exposed = () => <p className="warn">{t('HTTPS가 아닌 외부 주소입니다. 보내는 글과 키를 중간에서 다른 사람이 볼 수 있습니다.')}</p>
+
 /** AI마다의 동의와 연결, 모델, 말투, 기록 지우기 */
 export function AiDialog({ state, onState, onSet, onClose }: { state: State; onState: (s: State) => void; onSet: (s: Partial<Settings>) => void; onClose: () => void }) {
   const s = state.settings
@@ -302,6 +304,7 @@ export function AiDialog({ state, onState, onSet, onClose }: { state: State; onS
         <p className="now"><b>{t(name)}</b><span className="sub">{t('연결됨')}{link.account ? ` · ${link.account}` : link.url ? ` · ${link.url}` : ''}</span><button type="button" data-tip={by === 'chatgpt' ? t('로그아웃\n이 컴퓨터에 저장한 로그인을 지웁니다. 대화 기록은 그대로 있습니다') : t('연결 끊기\n저장한 키와 주소를 지웁니다. 대화 기록은 그대로 있습니다')} onClick={leave}>{by === 'chatgpt' ? t('로그아웃') : t('연결 끊기')}</button></p>
         <label data-tip={t('모델\n답을 쓰는 AI입니다. 괄호 안은 100만 토큰을 보낼 때와 받을 때의 가격입니다')}>{t('모델')}<select value={model} onChange={(e) => onSet({ aiModels: { [by]: e.target.value } })}>{list.map((x) => <option key={x.id} value={x.id}>{x.name + cost(x.id)}</option>)}</select></label>
         <p className="sub">{t(note)}</p>
+        {link.url && exposed(link.url) && <Exposed />}
         {by === 'local' && <p className="sub">{t('긴 글의 앞부분을 잊으면 Ollama나 LM Studio에서 컨텍스트 길이를 늘리세요. 작은 모델은 글 정보 제안이나 한국어가 서툴 수 있습니다.')}</p>}
         <label data-tip={t('말투\nAI가 늘 지킬 내용을 적습니다. 다음 질문부터 쓰입니다')}>{t('말투')}<textarea rows={3} maxLength={2000} value={tone} placeholder={t('예: 존댓말로, 짧은 문장으로')} onChange={(e) => setTone(e.target.value)} onBlur={saveTone} /></label>
         <div className="now"><b>{t('대화 기록')}</b><span className="sub">{t('글 폴더에만 저장합니다. 블로그로 보내지 않습니다')}</span>{asking
@@ -321,6 +324,7 @@ export function AiDialog({ state, onState, onSet, onClose }: { state: State; onS
         {by === 'local' && <p>{t('Ollama나 LM Studio를 설치해 모델을 받고 서버를 켭니다. LM Studio의 주소는 보통 http://localhost:1234 입니다.')} {page(t('Ollama 받기'), t('Ollama 받기\n내려받는 페이지를 브라우저로 엽니다'), 'aiKeys')}</p>}
         {by === 'chatgpt' && <p>{t('단추를 누르면 브라우저에서 ChatGPT에 로그인합니다. g-writer가 ChatGPT 요금제를 쓰도록 허용하세요. 비밀번호는 g-writer에 오지 않습니다.')}</p>}
         {by === 'local' && <label data-tip={t('서버 주소\n이 주소로만 글을 보냅니다')}>{t('서버 주소')}<input data-focus required value={url} spellCheck={false} onChange={(e) => setUrl(e.target.value)} /></label>}
+        {by === 'local' && exposed(url) && <Exposed />}
         {by !== 'chatgpt' && <label data-tip={by === 'local' ? t('API 키\n서버에 키를 정해 두었을 때만 넣습니다') : t('API 키\n복사한 키를 붙여 넣습니다. 이 컴퓨터의 보안 저장소로 암호화해 저장합니다')}>{by === 'local' ? t('API 키 (없으면 비워 둡니다)') : t('{0} API 키', by === 'openai' ? 'OpenAI' : t(name))}<input data-focus={by === 'local' ? undefined : true} required={by !== 'local'} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></label>}
         <label className="check" data-tip={t('동의\n동의해야 연결할 수 있습니다')}><input type="checkbox" checked={agree} disabled={busy} onChange={(e) => setAgree(e.target.checked)} />{t('위 내용을 {0}에 보내는 데 동의합니다', maker)}</label>
         {busy && by === 'chatgpt' && <p role="status">{t('브라우저에서 로그인하기를 기다리는 중입니다…')}</p>}

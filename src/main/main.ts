@@ -24,11 +24,12 @@ import { GITHUB, target, Updater } from './update.ts'
 
 const isMac = process.platform === 'darwin'
 const root = join(import.meta.dirname, '..')
-const page = join(root, 'renderer', 'index.html')
+/** 화면의 파일을 읽는 주소. file://로 열면 글에 넣은 임베드가 컴퓨터의 스크립트를 앱의 권한으로 실행할 수 있다 */
+const PAGE = 'app://g-writer/'
 const BAR = 42
 
-// 편집기가 글 폴더의 그림과 동영상을 읽는 주소
-protocol.registerSchemesAsPrivileged([{ scheme: MEDIA, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+// 화면의 파일과, 편집기가 글 폴더의 그림과 동영상을 읽는 주소
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }, { scheme: MEDIA, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 let win: BrowserWindow | undefined
 let config: ConfigStore
@@ -65,6 +66,12 @@ async function start(): Promise<void> {
     changed: () => { if (win && !win.isDestroyed()) win.webContents.send('update', updater.view) },
   })
 
+  protocol.handle('app', async (r) => {
+    // 화면의 파일은 index.html과 assets 안의 파일뿐이다
+    const name = r.url.slice(PAGE.length).replace(/[?#].*$/, '')
+    if (!r.url.startsWith(PAGE) || !/^(index\.html|assets\/[\w-][\w.-]*)$/.test(name)) return new Response(null, { status: 404 })
+    return net.fetch(pathToFileURL(join(root, 'renderer', name)).href).catch(() => new Response(null, { status: 404 }))
+  })
   protocol.handle(MEDIA, async (r) => {
     try {
       const file = posts.mediaFile(r.url)
@@ -180,7 +187,7 @@ function openWindow(): void {
     if (installing) void launchUpdate()
     else if (quitting) app.quit()
   })
-  void w.loadFile(page)
+  void w.loadURL(`${PAGE}index.html`)
 }
 let quitting = false
 app.on('before-quit', () => { quitting = true })

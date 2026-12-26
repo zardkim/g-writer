@@ -92,7 +92,7 @@ export class ConfigStore {
 // ---- 글 ----
 
 const ID = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{12}$/
-const NAME = /^[\w-]+(\.[a-z0-9]+)?$/
+const NAME = /^[\w-]+(\.[a-z0-9]*)?$/ // 0.6.0까지는 확장자가 한글이면 점만 남았다
 const VISIBILITY = ['public', 'members', 'paid', 'tiers']
 const str = (x: unknown, max: number): string => {
   if (typeof x !== 'string' || x.length > max) throw new Error(t('잘못된 글입니다'))
@@ -184,7 +184,7 @@ export class PostStore {
   /** 파일을 글 폴더에 복사하고 편집기가 쓸 주소를 만든다. 같은 파일은 한 번만 둔다 */
   async addFile(id: string, name: string, from: string | Uint8Array): Promise<Added> {
     const data = typeof from === 'string' ? await readFile(from) : from
-    const ext = extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '')
+    const ext = extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '').replace(/^\.$/, '')
     const stem = name.slice(0, name.length - extname(name).length).replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'file'
     const safe = `${stem}-${createHash('sha256').update(data).digest('hex').slice(0, 10)}${ext}`
     const file = join(this.dir(id), 'media', safe)

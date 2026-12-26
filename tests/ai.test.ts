@@ -9,7 +9,7 @@ import { ChatGpt, ISSUER, type Account } from '../src/main/ai-chatgpt.ts'
 import { Claude } from '../src/main/ai-claude.ts'
 import { AiError, parseSuggestion, price, type Ai, type Request } from '../src/main/ai-model.ts'
 import { Compatible, events, explain, OpenAi, serverAddress } from '../src/main/ai-openai.ts'
-import { isModel, type AiAsk, type ChatView } from '../src/shared/ai.ts'
+import { exposed, isModel, type AiAsk, type ChatView } from '../src/shared/ai.ts'
 import { draftOpen, fromMarkdown, postMarkdown, splitDraft, toMarkdown } from '../src/shared/markdown.ts'
 
 const MD = `## 제목
@@ -38,6 +38,16 @@ test('마크다운을 편집기 형식으로 바꾸고 되돌린다', () => {
   assert.ok(!JSON.stringify(h).match(/javascript|y\.png|"html"/))
   assert.match(toMarkdown(h), /나쁨 <태그>/)
   assert.equal(toMarkdown([{ type: 'image', src: 'gwmedia://post/x/비밀.png', alt: '산' }]), '[image: 산]') // 파일 주소는 보내지 않는다
+})
+test('AI가 쓴 표의 HTML은 글자로 넣는다', () => {
+  const [n] = fromMarkdown('| <script src=https://x.test/a.js></script> | b |\n|:-:|--:|\n| **굵게 <img src=x onerror=alert(1)>** | `a<b>` |\n| \\`<i>\\` | [가](https://x/"<b>) |\n| 한 줄<br>두 줄 | `x\\|y` |')
+  const md = String(n!.markdown)
+  assert.equal(n!.type, 'markdown')
+  assert.deepEqual(md.match(/<[^>]*>/g), ['<b>', '<br>']) // 코드 안의 글자와 줄바꿈만 남는다
+  assert.ok(md.includes('`a<b>`') && md.includes('| :---: | ---: |') && md.includes('`x\\|y`') && md.includes('&lt;script'))
+})
+test('암호화하지 않고 밖으로 보내는 주소를 가린다', () => {
+  assert.deepEqual(['localhost:11434', 'http://192.168.0.5:1234', 'http://nas:11434', 'http://mac.local', 'https://ai.example.com', '', 'http://ai.example.com', '203.0.113.5:11434'].map(exposed), [false, false, false, false, false, false, true, true])
 })
 test('답에서 글에 넣을 부분을 나눈다', () => {
   assert.deepEqual(splitDraft('설명\n<draft>\n글\n</draft>\n끝'), [{ draft: false, text: '설명' }, { draft: true, text: '글' }, { draft: false, text: '끝' }])

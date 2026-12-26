@@ -129,6 +129,28 @@ test('새 초안으로 보내다 실패하면 원래 글과의 연결을 지킨�
   }
 })
 
+test('파일을 다른 주소에 두는 블로그에도 한 번만 올린다', async () => {
+  let ups = 0
+  const cdn = new GhostClient(ghost.url, ghost.key, async (u, i) => {
+    const r = await fetch(u, i)
+    if (!u.includes('/images/upload/')) return r
+    ups++
+    return Response.json(JSON.parse((await r.text()).replaceAll(ghost.url, 'https://cdn.example.com')), { status: r.status })
+  })
+  const id = await make('CDN')
+  const a = await store.addFile(id, 'c.png', Buffer.concat([PNG, Buffer.from('c')]))
+  await store.update(id, (p) => ({ ...p, lexical: doc(image(a.url)) }))
+  const p = sent(await pub.send(cdn, id, 'draft'))
+  await store.update(id, (p) => ({ ...p, title: 'CDN 2' }))
+  sent(await pub.send(cdn, id, 'draft'))
+  assert.equal(ups, 1)
+  assert.ok((await client.get(p.remote!.id)).lexical!.includes('https://cdn.example.com/'))
+  // 다른 블로그에 올린 주소는 쓰지 않는다
+  await store.update(id, (p) => ({ ...p, uploadsTo: 'https://other.example.com' }))
+  sent(await pub.send(cdn, id, 'draft'))
+  assert.equal(ups, 2)
+})
+
 test('웹에서 지운 글은 알려 주고 새 글로 보낼 수 있다', async () => {
   const id = await make('지울 글')
   const p = sent(await pub.send(client, id, 'draft'))

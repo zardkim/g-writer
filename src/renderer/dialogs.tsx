@@ -204,23 +204,27 @@ export function PublishDialog({ content, blog, live, onGo, onClose }: { content:
 }
 
 /** 웹에서 먼저 고쳤거나 지운 글 */
-export function ConflictDialog({ result, mode, onPull, onSend, onClose }: { result: Exclude<SendResult, { kind: 'sent' }>; mode: SendMode; onPull: () => void; onSend: (mode: SendMode, r: Resolve) => void; onClose: () => void }) {
+export function ConflictDialog({ title, result, mode, onPull, onSend, onClose }: { title: string; result: Exclude<SendResult, { kind: 'sent' }>; mode: SendMode; onPull: () => Promise<void>; onSend: (mode: SendMode, r: Resolve) => void; onClose: () => void }) {
+  // 가져오는 동안에는 창을 닫지 않아, 그사이 친 글자가 사라지는 일이 없다
+  const [busy, setBusy] = useState(false)
   if (result.kind === 'gone') return (
     <Dialog title={t('블로그에 이 글이 없습니다')} onClose={onClose}>
+      <p><b>{title || t('제목 없음')}</b></p>
       <p>{t('웹에서 지운 글입니다. 내 컴퓨터의 글은 그대로 있습니다.')}</p>
       <footer><button type="button" data-tip={t('취소\n바꾸지 않고 닫습니다')} onClick={onClose}>{t('취소')}</button><button type="button" className="primary" data-tip={t('새 초안으로 보내기\n블로그에 새 초안을 만듭니다')} onClick={() => onSend('draft', 'new')}>{t('새 초안으로 보내기')}</button></footer>
     </Dialog>
   )
   const live = result.status === 'published' || result.status === 'sent'
   return (
-    <Dialog title={t('웹에서 먼저 고친 글입니다')} onClose={onClose}>
+    <Dialog title={t('웹에서 먼저 고친 글입니다')} onClose={() => { if (!busy) onClose() }}>
+      <p><b>{title || t('제목 없음')}</b></p>
       <p>{t('블로그의 글이 {0}에 바뀌었습니다. 아직 아무것도 보내지 않았습니다.', when(result.updatedAt))}</p>
       <div className="choices">
-        <button type="button" data-tip={t('블로그 글 가져오기\n지금 글은 글 폴더에 따로 남깁니다')} onClick={onPull}><b>{t('블로그 글 가져오기')}</b><small>{t('지금 글은 글 폴더에 따로 남깁니다')}</small></button>
-        <button type="button" data-tip={t('내 글을 새 초안으로 보내기\n블로그의 글은 그대로 둡니다')} onClick={() => onSend('draft', 'new')}><b>{t('내 글을 새 초안으로 보내기')}</b><small>{t('블로그의 글은 그대로 둡니다')}</small></button>
-        {(mode === 'publish' || !live) && <button type="button" className="danger" data-tip={t('덮어쓰기\n웹에서 고친 내용이 사라집니다')} onClick={() => onSend(mode, 'overwrite')}><b>{t('덮어쓰기')}</b><small>{t('웹에서 고친 내용이 사라집니다')}</small></button>}
+        <button type="button" data-tip={t('블로그 글 가져오기\n지금 글은 글 폴더에 따로 남깁니다')} disabled={busy} onClick={() => { setBusy(true); void onPull() }}><b>{t('블로그 글 가져오기')}</b><small>{t('지금 글은 글 폴더에 따로 남깁니다')}</small></button>
+        <button type="button" data-tip={t('내 글을 새 초안으로 보내기\n블로그의 글은 그대로 둡니다')} disabled={busy} onClick={() => onSend('draft', 'new')}><b>{t('내 글을 새 초안으로 보내기')}</b><small>{t('블로그의 글은 그대로 둡니다')}</small></button>
+        {(mode === 'publish' || !live) && <button type="button" className="danger" data-tip={t('덮어쓰기\n웹에서 고친 내용이 사라집니다')} disabled={busy} onClick={() => onSend(mode, 'overwrite')}><b>{t('덮어쓰기')}</b><small>{t('웹에서 고친 내용이 사라집니다')}</small></button>}
       </div>
-      <footer><button type="button" data-tip={t('취소\n바꾸지 않고 닫습니다')} onClick={onClose}>{t('취소')}</button></footer>
+      <footer><button type="button" data-tip={t('취소\n바꾸지 않고 닫습니다')} disabled={busy} onClick={onClose}>{t('취소')}</button></footer>
     </Dialog>
   )
 }

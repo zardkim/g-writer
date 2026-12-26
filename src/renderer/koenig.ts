@@ -6,7 +6,7 @@ import { m, t } from '../shared/i18n.ts'
 import { toMarkdown, type SNode } from '../shared/markdown.ts'
 
 type Node = {
-  getKey(): string; getType(): string; getTag?(): string; getListType?(): string; getTopLevelElement(): Node | null; getChildren?(): Node[]; getTextContent(): string; hasFormat?(f: Format): boolean
+  getKey(): string; getType(): string; getTag?(): string; getListType?(): string; getChildren?(): Node[]; getTextContent(): string; hasFormat?(f: Format): boolean
   replace(n: Node, withChildren?: boolean): Node; insertAfter(n: Node): Node; insertBefore(n: Node): Node; getPreviousSibling(): Node | null; getParent(): Node | null; append(...n: Node[]): Node; remove(): void; getNextSibling(): Node | null; selectEnd?(): unknown; exportJSON(): SNode; isParentRequired?(): boolean
 }
 type Point = { key: string; offset: number; type: 'text' | 'element'; getNode(): Node }
@@ -121,7 +121,7 @@ export class Ribbon {
       if (!sel?.anchor) return
       const tops = new Map<string, Node>()
       for (const n of [sel.anchor.getNode(), ...sel.getNodes()]) {
-        const top = n.getTopLevelElement()
+        const top = topOf(n)
         if (top) tops.set(top.getKey(), top)
       }
       const klass = (...names: string[]) => names.map((n) => ed._nodes.get(n)?.klass).find((k) => k)!
@@ -183,7 +183,7 @@ export class Ribbon {
         return a < b ? { ...j, text: j.text.slice(a, b) } : undefined
       }
       const tops = new Map<string, Node>()
-      for (const n of nodes) { const top = n.getTopLevelElement(); if (top) tops.set(top.getKey(), top) }
+      for (const n of nodes) { const top = topOf(n); if (top) tops.set(top.getKey(), top) }
       const list = [...tops.values()].map((n) => ({ n, part: copy(n) }))
       // 세 번 눌러 고르면 다음 문단의 맨 앞까지 선택된다. 글자가 들지 않은 앞뒤의 문단은 뺀다
       while (list.length && !list.at(-1)!.part) list.pop()
@@ -237,7 +237,7 @@ export class Ribbon {
       sel.dirty = true
       ed._pendingEditorState!._selection = sel
       // 문단 하나로 바꿀 때는 글자만 넣어 앞뒤의 글과 이어지게 한다
-      sel.insertNodes((this.#inline(p, nodes, sel.anchor.getNode().getTopLevelElement()?.getType()) ?? nodes).map((n) => this.#make(n)))
+      sel.insertNodes((this.#inline(p, nodes, topOf(sel.anchor.getNode())?.getType()) ?? nodes).map((n) => this.#make(n)))
     }, { tag: 'history-push', discrete: true })
     return true
   }
@@ -345,7 +345,7 @@ export class Ribbon {
     return s.read(() => {
       const sel = s._selection
       if (!sel?.hasFormat || !sel.anchor) return { formats: [], block: '' }
-      const top = sel.anchor.getNode().getTopLevelElement()
+      const top = topOf(sel.anchor.getNode())
       const type = top?.getType() ?? ''
       const block = type === 'list' ? (top!.getListType?.() ?? '') : type.endsWith('heading') ? (top!.getTag?.() ?? '') : type.endsWith('quote') ? 'quote' : type
       return { formats: FORMATS.filter((f) => sel.hasFormat!(f)), block: block as Block }

@@ -1,7 +1,15 @@
 // AI 기능에서 메인과 화면이 함께 쓰는 형식
+import { nearHost } from './api.ts'
+
 /** chatgpt는 ChatGPT 구독으로, openai는 API 키로 쓴다 */
 export type Provider = 'claude' | 'chatgpt' | 'openai' | 'gemini' | 'local'
 export const PROVIDERS: Provider[] = ['claude', 'chatgpt', 'openai', 'gemini', 'local']
+/** 암호화하지 않고 내 네트워크 밖으로 보내는 주소인지. 점이 없는 이름과 .local은 안쪽이다 */
+export function exposed(address: string): boolean {
+  const s = address.trim()
+  const u = URL.parse(/^[a-z]+:\/\//i.test(s) ? s : `http://${s}`)
+  return u?.protocol === 'http:' && u.hostname.includes('.') && !u.hostname.endsWith('.local') && !nearHost(u.hostname)
+}
 export const isProvider = (x: unknown): x is Provider => PROVIDERS.includes(x as Provider)
 /** 100만 토큰의 가격(달러). long: 입력이 over보다 길면 요청 전체에 곱한다 */
 type Model = { by: Provider; name: string; input: number; write: number; read: number; output: number; long?: { over: number; input: number; output: number } }
